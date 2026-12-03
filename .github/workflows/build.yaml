@@ -222,7 +222,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bolt-22 python3-wheel
+          sudo apt-get install -y --no-install-recommends bolt-22 python3-wheel qemu-user
           work=$(mktemp -d)
           /usr/bin/python3 -m wheel unpack --dest "$work/wheel" dist/*.whl
           binary=("$work"/wheel/*/*.data/scripts/simplint)
@@ -238,9 +238,20 @@ jobs:
           if (( status > 1 )); then exit "$status"; fi
           llvm-bolt-22 "${binary[0]}" -data="$work/profile" -reorder-blocks=ext-tsp -reorder-functions=cdsort \
             -split-functions -split-all-cold -o "$work/optimized"
-          strip --strip-all --remove-section=.note.bolt_info -o "${binary[0]}" "$work/optimized"
+          python -m tasks.strip_elf "$work/optimized" "${binary[0]}"
           chmod +x "${binary[0]}"
+          read -r _ offset address _ < <(readelf -lW "${binary[0]}" | grep -w PHDR)
+          if (( offset != address )); then
+            echo "::error::program headers sit at file offset $offset but address $address"
+            exit 1
+          fi
           "${binary[0]}" --version
+          # Like Linux before 5.18, QEMU finds the program headers by their file offset.
+          "qemu-$(uname -m)" "${binary[0]}" --version
+          status=0
+          "qemu-$(uname -m)" "${binary[0]}" check --config tasks/pgo.toml --no-cache tasks > /dev/null || status=$?
+          if (( status > 1 )); then exit "$status"; fi
+          docker run --rm --volume "${binary[0]}:/simplint:ro" almalinux:8 /simplint --version
           mkdir dist-bolt
           /usr/bin/python3 -m wheel pack --dest-dir dist-bolt "$work"/wheel/*
       - name: 📤 Upload wheels

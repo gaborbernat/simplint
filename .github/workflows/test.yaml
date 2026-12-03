@@ -136,6 +136,47 @@ jobs:
           override_pr: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.number || '' }}
           # Fork pull requests do not receive the Codecov secret.
           fail_ci_if_error: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+  # The release applies these steps to the glibc wheels, which only a tag builds.
+  bolt:
+    name: ⚡ BOLT @ ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - name: 📥 Check out code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: 🦀 Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+      - name: 🧪 Link BOLT relocations with manylinux build notes
+        run: |
+          rustc tests/fixtures/bolt/link.rs -Dlinker-messages -Clink-arg=-Wl,--emit-relocs,-T,tasks/bolt.ld -o "$RUNNER_TEMP/bolt-link"
+          "$RUNNER_TEMP/bolt-link"
+          readelf -SW "$RUNNER_TEMP/bolt-link" > "$RUNNER_TEMP/bolt-sections"
+          grep -F ' .rela.text ' "$RUNNER_TEMP/bolt-sections"
+      - name: 🧪 Start the optimized and stripped executable as an old kernel does
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bolt-22 qemu-user
+          llvm-bolt-22 "$RUNNER_TEMP/bolt-link" -reorder-blocks=ext-tsp -reorder-functions=cdsort \
+            -split-functions -split-all-cold -o "$RUNNER_TEMP/bolt-optimized"
+          /usr/bin/python3 -m tasks.strip_elf "$RUNNER_TEMP/bolt-optimized" "$RUNNER_TEMP/bolt-stripped"
+          chmod +x "$RUNNER_TEMP/bolt-stripped"
+          read -r _ offset address _ < <(readelf -lW "$RUNNER_TEMP/bolt-stripped" | grep -w PHDR)
+          if (( offset != address )); then
+            echo "::error::program headers sit at file offset $offset but address $address"
+            exit 1
+          fi
+          # Like Linux before 5.18, QEMU finds the program headers by their file offset.
+          "qemu-$(uname -m)" "$RUNNER_TEMP/bolt-stripped"
   # The Linux wheel has its own job, so the jobs that test it start without waiting for the slower platforms.
   wheel-linux:
     name: 📦 wheel @ ubuntu-26.04
@@ -159,12 +200,6 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: 🧪 Link BOLT relocations with manylinux build notes
-        run: |
-          rustc tests/fixtures/bolt/link.rs -Dlinker-messages -Clink-arg=-Wl,--emit-relocs,-T,tasks/bolt.ld -o "$RUNNER_TEMP/bolt-link"
-          "$RUNNER_TEMP/bolt-link"
-          readelf -SW "$RUNNER_TEMP/bolt-link" > "$RUNNER_TEMP/bolt-sections"
-          grep -F ' .rela.text ' "$RUNNER_TEMP/bolt-sections"
       # The wheel build reuses this binary from target/, so a Rust error shows in its own step.
       - name: 🏗️ Build the binary
         run: cargo build --profile ci --locked
@@ -423,7 +458,7 @@ jobs:
   all-pass:
     name: 🚦 test
     if: always()
-    needs: [changes, hooks, clippy, fmt, test, wheel-linux, wheel, test-windows, py, check, examples, ecosystem]
+    needs: [changes, hooks, clippy, fmt, test, bolt, wheel-linux, wheel, test-windows, py, check, examples, ecosystem]
     runs-on: ubuntu-26.04
     steps:
       - name: 🚦 Decide whether all jobs passed or were skipped
