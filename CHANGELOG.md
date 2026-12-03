@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.9 (2026-12-03)
+
+<a name="release-0-14-9"></a>
+
+<a name="release-0-14-9-fixed"></a>
+
+### Fixed
+
+- The glibc Linux wheels no longer abort at startup with `Inconsistency detected by ld.so` on Linux kernels older than
+  5.18 and under user-mode QEMU: the x86-64 wheel since 0.14.8, the ARM64 wheel since 0.14.3. The release build's strip
+  step moved the program headers away from where those loaders look for them
+  ([#198](https://github.com/gaborbernat/simplint/pull/198)) by [@gaborbernat](https://github.com/gaborbernat).
+
 ## 0.14.8 (2026-11-27)
 
 <a name="release-0-14-8"></a>
