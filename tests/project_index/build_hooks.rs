@@ -102,7 +102,8 @@ fn namespace_package_is_public_api(settings: &str) {
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
         format!(
-            "{}:1:5: SMP903 Public function `circle` has no docstring; document it for its users; `{}` re-exports it\n\
+            "{}:1:5: SMP903 Public function `circle` has no docstring; document it for its users; `{}` re-exports it; \
+             if nothing imports the project, set `project-kind = \"application\"`\n\
              Found 1 error.\n",
             ["src", "acme", "widgets", "_shapes.py"].join(sep),
             ["src", "acme", "widgets", "__init__.py"].join(sep)
@@ -125,7 +126,8 @@ fn main_module_is_not_public_api() {
         check(root.path(), &["--select", "SMP903"]).1,
         format!(
             "pkg{sep}_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
-             `pkg{sep}__about__.py` re-exports it\nFound 1 error.\n"
+             `pkg{sep}__about__.py` re-exports it; if nothing imports the project, set \
+             `project-kind = \"application\"`\nFound 1 error.\n"
         )
     );
 }
