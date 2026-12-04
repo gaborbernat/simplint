@@ -1118,3 +1118,24 @@ fn inherited_members_of_a_private_base_are_public_api() {
         )
     );
 }
+
+// An installable project counts as a library unless configured otherwise, so the report says how to opt out.
+#[test_case(
+    "[build-system]\nrequires = []\n",
+    "pkg/__init__.py:1:5: SMP903 Public function `run` has no docstring; document it for its users; if nothing imports \
+     the project, set `project-kind = \"application\"`\n" ;
+    "detected_library"
+)]
+#[test_case(
+    "[tool.simplint]\nproject-kind = \"library\"\n",
+    "pkg/__init__.py:1:5: SMP903 Public function `run` has no docstring; document it for its users\n" ;
+    "configured_library"
+)]
+fn undocumented_public_api_names_the_project_kind_when_detected(pyproject: &str, report: &str) {
+    let root = common::project(&[
+        ("pyproject.toml", format!("[project]\nname = \"pkg\"\n{pyproject}").as_str()),
+        ("pkg/__init__.py", "def run() -> None:\n    pass\n"),
+    ]);
+    let (_, stdout, _) = common::check(root.path(), &["--no-cache", "--select", "SMP903"]);
+    assert_eq!(stdout, format!("{}Found 1 error.\n", common::native(report)));
+}

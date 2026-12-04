@@ -29,7 +29,13 @@ pub fn undocumented_public_api(checker: &Checker) {
             continue;
         }
         let name = &item.name;
-        let reason = item.via.map_or_else(String::new, |via| format!("; `{}` re-exports it", relativize_path(via)));
+        let via = item.via.map_or_else(String::new, |via| format!("; `{}` re-exports it", relativize_path(via)));
+        let hint = if checker.settings.project.api.detected {
+            "; if nothing imports the project, set `project-kind = \"application\"`"
+        } else {
+            ""
+        };
+        let reason = format!("{via}{hint}");
         let message = match item.kind {
             ApiKind::Variable => format!(
                 "Public variable `{name}` is undocumented; add a docstring below it or a `#:` comment above it{reason}"

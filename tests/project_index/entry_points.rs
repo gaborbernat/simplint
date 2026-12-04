@@ -62,7 +62,7 @@ const DOCSTRINGED_PLUGIN: &str = "\"\"\"Plugin.\"\"\"\n\n\ndef pytest_addoption(
     "SMP903",
     concat!(
         "pkg/plugin.py:4:5: SMP903 Public function `pytest_addoption` has no docstring; document it for ",
-        "its users\n",
+        "its users; if nothing imports the project, set `project-kind = \"application\"`\n",
         "Found 1 error.\n"
     ) ; "bare_module_undocumented_hook_reported"
 )]
@@ -193,7 +193,8 @@ fn bare_module_entry_point_names_are_used(entry_points: &str, stdout: &str) {
     "entry-points.pytest11.demo = \"pkg\"\n",
     concat!(
         "pkg/_core.py:1:5: SMP903 Public function `plugin_hook` has no docstring; document it for its ",
-        "users; `pkg/__init__.py` re-exports it\n",
+        "users; `pkg/__init__.py` re-exports it; if nothing imports the project, set ",
+        "`project-kind = \"application\"`\n",
         "Found 1 error.\n"
     ) ; "package_imports_are_public"
 )]

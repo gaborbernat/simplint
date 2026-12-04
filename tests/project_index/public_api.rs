@@ -32,7 +32,7 @@ fn documentation_is_not_public_api() {
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
         "_lib.py:1:5: SMP903 Public function `run` has no docstring; document it for its users; `lib.py` re-exports \
-        it\n\
+        it; if nothing imports the project, set `project-kind = \"application\"`\n\
          Found 1 error.\n"
     );
 }
@@ -242,7 +242,8 @@ fn excluded_init_module_still_reexports() {
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
         "pkg/_core.py:1:5: SMP903 Public function `run` has no docstring; document it for its users; \
-         `pkg/__init__.py` re-exports it\nFound 1 error.\n"
+         `pkg/__init__.py` re-exports it; if nothing imports the project, set `project-kind = \"application\"`\n\
+         Found 1 error.\n"
             .replace("pkg/", &native("pkg/"))
     );
 }
@@ -251,7 +252,8 @@ fn excluded_init_module_still_reexports() {
 #[test_case("\"D103\"", common::PASSED ; "left_to_d103")]
 #[test_case(
     "",
-    "pkg/mod.py:1:5: SMP903 Public function `run` has no docstring; document it for its users\nFound 1 error.\n" ;
+    "pkg/mod.py:1:5: SMP903 Public function `run` has no docstring; document it for its users; if nothing imports \
+     the project, set `project-kind = \"application\"`\nFound 1 error.\n" ;
     "reported_without_d103"
 )]
 fn standard_input_reads_its_own_exports(select: &str, expected: &str) {
@@ -304,7 +306,8 @@ fn lazy_module_offers_what_it_defines() {
         check(root.path(), &["--select", "SMP903"]).1,
         format!(
             "pkg{sep}_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
-             `pkg{sep}plain.py` re-exports it\nFound 1 error.\n",
+             `pkg{sep}plain.py` re-exports it; if nothing imports the project, set \
+             `project-kind = \"application\"`\nFound 1 error.\n",
             sep = std::path::MAIN_SEPARATOR_STR
         )
     );

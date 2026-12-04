@@ -87,6 +87,8 @@ def fetch(url: str) -> bytes:
 ## What it does
 
 Checks that a library's public API is documented. No fix is offered, since only the author knows what the API promises.
+When `project-kind` is left on `"auto"`, which treats any installable project as a library, each report suggests setting
+it to `"application"` for a project nothing imports.
 
 ### Active on
 

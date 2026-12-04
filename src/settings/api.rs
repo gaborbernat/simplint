@@ -51,6 +51,8 @@ impl Display for DocstringStyle {
 
 pub struct ApiScope {
     pub(crate) kind: ProjectKind,
+    // Whether `project-kind` was left to `"auto"`, so a report driven by the kind can say how to change it.
+    pub(crate) detected: bool,
     // An explicit empty list disables API packages. `None` enables the fallback in `role`.
     pub(crate) packages: Option<BTreeSet<String>>,
 }
@@ -69,7 +71,11 @@ impl ApiScope {
             || shipped_packages(root, build, metadata),
             |names| Some(names.iter().map(|name| package_name(name)).collect()),
         );
-        Self { kind: if library { ProjectKind::Library } else { ProjectKind::Application }, packages }
+        Self {
+            kind: if library { ProjectKind::Library } else { ProjectKind::Application },
+            detected: option == ProjectKindOption::Auto,
+            packages,
+        }
     }
 
     // A file's role from its module path, such as `["package", "module"]` or `["package", "__init__"]`; a file that is
@@ -103,6 +109,7 @@ impl ApiScope {
 impl CacheKey for ApiScope {
     fn cache_key(&self, state: &mut CacheKeyHasher) {
         (self.kind == ProjectKind::Library).cache_key(state);
+        self.detected.cache_key(state);
         self.packages.iter().flatten().for_each(|package| package.cache_key(state));
         self.packages.is_some().cache_key(state);
     }
