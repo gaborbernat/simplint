@@ -37,9 +37,10 @@ included, and matches them to the requirements the way [`undeclared-dependency`]
 the start of `__init__.py` in the first configured top-level package. Without that file in the run, there is nowhere to
 report the requirement.
 
-Review each finding before removing the requirement. Distribution names can differ from import names, and a project
-might invoke a dependency as a command or load it from a compiled extension. A suppression at the report can record why
-the requirement stays.
+Review each finding before removing the requirement. Without an installed environment, a distribution whose import name
+shares nothing with its own, such as `bs4` for `beautifulsoup4`, can go unmatched. A project might also invoke a
+dependency as a command or load it from a compiled extension. A suppression at the report can record why the requirement
+stays.
 
 ### Exceptions
 
@@ -51,4 +52,4 @@ the requirement stays.
 ## Other tools
 
 [deptry's DEP002](https://deptry.com/rules-violations/#unused-dependencies-dep002) reports unused dependencies in the
-dependency declaration. deptry uses the installed distributions to help map package names to import names.
+dependency declaration. Both map distribution names to import names through the installed distributions.

@@ -1,4 +1,5 @@
 mod api;
+mod environment;
 mod file;
 mod metadata;
 mod options;
@@ -29,8 +30,8 @@ pub use schema::config_schema;
 
 use crate::lint::registry::{Rule, RuleSet};
 use crate::settings::metadata::{
-    BuildConfiguration, CoveragePlugins, ProjectMetadata, VersionReaders, build_hooks, declared_python, hatch_hooks,
-    tool_value,
+    BuildConfiguration, CoveragePlugins, ProjectMetadata, ProjectTable, VersionReaders, build_hooks, declared_python,
+    hatch_hooks, tool_value,
 };
 pub(crate) use crate::settings::metadata::{canonical_name, may_provide};
 use crate::settings::options::{PerFileIgnoreSource, ProjectOptions, Selector, SelectorLayer};
@@ -311,6 +312,8 @@ impl Settings {
         let configures_flake8_lazy =
             [metadata, configuration].into_iter().flatten().any(|(_, table)| configures(table, "flake8-lazy"));
         let pyproject = metadata.map(|(_, table)| table);
+        // Its `setup.py` and the packages next to it belong to the metadata's project, which may sit above `root`.
+        let project_dir = metadata.and_then(|(path, _)| path.parent()).unwrap_or(root);
         let (metadata_path, mut metadata, build) = match metadata {
             Some((path, table)) => {
                 let hatch_file = path.with_file_name("hatch.toml");
@@ -318,12 +321,13 @@ impl Settings {
                     table,
                     hatch_file.is_file().then(|| optional(&hatch_file, read_table)).flatten().as_ref(),
                 );
-                let mut project: ProjectFile =
+                let project: ProjectFile =
                     table.clone().try_into().with_context(|| format!("Failed to parse {}", path.display()))?;
-                project.project.add_groups(&project.dependency_groups);
-                project.project.add_tool_references(table);
-                project.project.native = build.native;
-                (Some(path), project.project, build)
+                let mut metadata =
+                    ProjectMetadata::of(project.project, &project.dependency_groups, &[project_dir, root]);
+                metadata.add_tool_references(table);
+                metadata.native = build.native;
+                (Some(path), metadata, build)
             }
             None => (None, ProjectMetadata::default(), BuildConfiguration::default()),
         };
@@ -337,8 +341,6 @@ impl Settings {
             None => Configuration::default(),
         };
         let configuration = overrides.transform(configuration);
-        // Its `setup.py` and the packages next to it belong to the metadata's project, which may sit above `root`.
-        let project_dir = metadata_path.and_then(Path::parent).unwrap_or(root);
         let pytest = PytestConfig::of(&[root, project_dir], pyproject);
         metadata.entry_points.extend(pytest.plugins.iter().cloned());
         let coverage = pyproject
@@ -485,7 +487,7 @@ impl CacheKey for Settings {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ProjectFile {
-    project: ProjectMetadata,
+    project: ProjectTable,
     #[serde(rename = "dependency-groups")]
     dependency_groups: BTreeMap<String, Vec<toml::Value>>,
 }
