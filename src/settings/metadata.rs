@@ -3,14 +3,15 @@ use std::path::{Component, Path, PathBuf};
 
 use itertools::Itertools;
 use ruff_python_ast::PythonVersion;
+use rustc_hash::FxHashSet;
 use serde::Deserialize;
 
+use crate::settings::environment::installed_modules;
 use crate::syntax::top_level;
 
 // The `[project]` table of a `pyproject.toml`, reduced to what simplint's rules read: the project's name, the modules
 // its unconditional requirements install, and the objects its scripts and entry points name.
-#[derive(Deserialize, Default)]
-#[serde(from = "ProjectTable")]
+#[derive(Default)]
 pub struct ProjectMetadata {
     pub(crate) name: Option<String>,
     pub(crate) dependencies: BTreeSet<String>,
@@ -32,7 +33,7 @@ pub struct ProjectMetadata {
 
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "kebab-case")]
-struct ProjectTable {
+pub(super) struct ProjectTable {
     name: Option<String>,
     dynamic: Vec<String>,
     dependencies: Vec<String>,
@@ -42,34 +43,35 @@ struct ProjectTable {
     entry_points: BTreeMap<String, BTreeMap<String, String>>,
 }
 
-impl From<ProjectTable> for ProjectMetadata {
-    fn from(project: ProjectTable) -> Self {
-        let scripts: Vec<String> = project.scripts.into_values().chain(project.gui_scripts.into_values()).collect();
-        let lists_dependencies = project.name.is_some() && !project.dynamic.iter().any(|field| field == "dependencies");
-        let runtime: BTreeSet<String> = project
-            .dependencies
-            .iter()
-            .chain(project.optional_dependencies.values().flatten())
-            .flat_map(|spec| import_names(spec))
+impl ProjectMetadata {
+    // `[dependency-groups]` sits outside `[project]`, so it comes separately. Its `include-group` tables name no
+    // requirement and are skipped. The environment in `dirs` tells the modules a requirement installs under another
+    // name.
+    pub(super) fn of(project: ProjectTable, groups: &BTreeMap<String, Vec<toml::Value>>, dirs: &[&Path]) -> Self {
+        let groups: Vec<&str> = groups.values().flatten().filter_map(toml::Value::as_str).collect();
+        let specs = || project.dependencies.iter().chain(project.optional_dependencies.values().flatten());
+        let distributions: FxHashSet<String> = specs()
+            .map(String::as_str)
+            .chain(groups.iter().copied())
+            .map(|spec| canonical_name(distribution_name(spec)))
             .collect();
+        let installed = installed_modules(dirs, &distributions);
+        let modules = |spec: &str| {
+            let mut names = import_names(spec);
+            names.extend(installed.get(&canonical_name(distribution_name(spec))).into_iter().flatten().cloned());
+            names
+        };
+        let scripts: Vec<String> = project.scripts.into_values().chain(project.gui_scripts.into_values()).collect();
+        let runtime: BTreeSet<String> = specs().flat_map(|spec| modules(spec)).collect();
+        // A requirement with an environment marker is conditional, so a guarded import of it is legitimate.
+        let unconditional = || project.dependencies.iter().filter(|spec| !spec.contains(';'));
         Self {
             name: project.name.as_deref().map(canonical_name),
-            // A requirement with an environment marker is conditional, so a guarded import of it is legitimate.
-            dependencies: project
-                .dependencies
-                .iter()
-                .filter(|spec| !spec.contains(';'))
-                .flat_map(|spec| import_names(spec))
-                .collect(),
-            declared: runtime.clone(),
+            dependencies: unconditional().flat_map(|spec| modules(spec)).collect(),
+            declared: runtime.iter().cloned().chain(groups.iter().flat_map(|spec| modules(spec))).collect(),
+            requirements: unconditional().map(|spec| (distribution_name(spec).to_owned(), modules(spec))).collect(),
             runtime,
-            lists_dependencies,
-            requirements: project
-                .dependencies
-                .iter()
-                .filter(|spec| !spec.contains(';'))
-                .map(|spec| (distribution_name(spec).to_owned(), import_names(spec)))
-                .collect(),
+            lists_dependencies: project.name.is_some() && !project.dynamic.iter().any(|field| field == "dependencies"),
             entry_points: scripts
                 .iter()
                 .cloned()
@@ -140,12 +142,6 @@ impl ProjectMetadata {
         may_provide(&self.runtime, module)
     }
 
-    // `[dependency-groups]` sits outside `[project]`, so the parsed table cannot carry it. Its `include-group` tables
-    // name no requirement and are skipped.
-    pub(super) fn add_groups(&mut self, groups: &BTreeMap<String, Vec<toml::Value>>) {
-        self.declared.extend(groups.values().flatten().filter_map(toml::Value::as_str).flat_map(import_names));
-    }
-
     pub(super) fn add_tool_references(&mut self, pyproject: &toml::Table) {
         if let Some(dynamic) = tool_value(pyproject, &["setuptools", "dynamic"]).and_then(toml::Value::as_table) {
             self.entry_points
@@ -183,7 +179,8 @@ impl ProjectMetadata {
 }
 
 // A distribution's import name is its normalized name in most cases, so a namespace package such as `google.auth`
-// matches `google-auth`, and one whose name adds a prefix or suffix, such as `grpcio` or `pyserial`, contains it.
+// matches `google-auth`, and one whose name adds a prefix or suffix, such as `grpcio` or `pyserial`, contains it. The
+// containment ignores underscores, as `nodesemver` drops the separator of `node-semver`.
 pub(crate) fn may_provide<'a>(modules: impl IntoIterator<Item = &'a String> + Clone, module: &str) -> bool {
     let lower = module.to_ascii_lowercase();
     let mut prefix = String::new();
@@ -196,8 +193,8 @@ pub(crate) fn may_provide<'a>(modules: impl IntoIterator<Item = &'a String> + Cl
             return true;
         }
     }
-    let root = top_level(&lower);
-    modules.into_iter().any(|name| name.contains(root))
+    let root = top_level(&lower).replace('_', "");
+    modules.into_iter().any(|name| name.replace('_', "").contains(&root))
 }
 
 // Use a Poetry or setuptools declaration when Ruff falls back to its default Python target.

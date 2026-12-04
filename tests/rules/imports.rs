@@ -1860,6 +1860,82 @@ fn unused_dependency_reports_requirements_nothing_imports(project: &str, reporte
     assert_eq!((found, lines.iter().all(|line| line.starts_with(&location))), (reported.to_vec(), true), "{stdout}");
 }
 
+// A distribution can install modules under a name its own does not tell; the project's environment records them.
+#[test_case(&[], "import nodesemver\n", &["some-dist"] ; "name_without_its_separator")]
+#[test_case(&[], "import elsewhere\n", &["node-semver", "some-dist"] ; "no_environment")]
+#[test_case(&[(".venv/pyvenv.cfg", "")], "import elsewhere\n", &["node-semver", "some-dist"] ; "environment_without_the_distribution")]
+#[test_case(
+    &[(".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/top_level.txt", "Elsewhere\n")],
+    "import elsewhere\n", &["node-semver", "some-dist"] ; "folder_without_pyvenv_cfg"
+)]
+#[test_case(
+    &[(".venv/pyvenv.cfg", ""), (".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/top_level.txt", "Elsewhere\n")],
+    "import elsewhere\n", &["node-semver"] ; "top_level_txt"
+)]
+#[test_case(
+    &[(".venv/pyvenv.cfg", ""), (".venv/Lib/site-packages/some_dist-1.0.dist-info/top_level.txt", "elsewhere\n")],
+    "import elsewhere\n", &["node-semver"] ; "windows_layout"
+)]
+#[test_case(
+    &[
+        (".venv/pyvenv.cfg", ""),
+        (".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/RECORD", RECORD),
+        (".venv/lib/python3.14/site-packages/elsewhere/__init__.py", ""),
+    ],
+    "import elsewhere\n", &["node-semver"] ; "record_package"
+)]
+#[test_case(
+    &[(".venv/pyvenv.cfg", ""), (".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/RECORD", RECORD)],
+    "import single\n", &["node-semver"] ; "record_module"
+)]
+#[test_case(
+    &[(".venv/pyvenv.cfg", ""), (".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/RECORD", RECORD)],
+    "import native\n", &["node-semver"] ; "record_extension"
+)]
+#[test_case(
+    &[(".venv/pyvenv.cfg", ""), (".venv/lib/python3.14/site-packages/some_dist-1.0.dist-info/RECORD", RECORD)],
+    "import tool\nimport hook\nimport __pycache__\n", &["node-semver", "some-dist"] ; "record_metadata_scripts_and_path_files"
+)]
+fn unused_dependency_reads_the_modules_a_distribution_installs(
+    environment: &[(&str, &str)],
+    source: &str,
+    reported: &[&str],
+) {
+    let files = [
+        ("pyproject.toml", "[project]\nname = \"pkg\"\ndependencies = [\"node-semver\", \"some-dist\"]\n"),
+        ("pkg/__init__.py", source),
+    ];
+    let root = common::project(&[&files[..], environment].concat());
+    let (_, stdout, _) = common::check(root.path(), &["--no-cache", "--select", "unused-dependency"]);
+    let found: Vec<&str> =
+        common::reports(&stdout, "SMP313").into_iter().filter_map(|line| line.split('`').nth(1)).collect();
+    assert_eq!(found, reported, "{stdout}");
+}
+
+const RECORD: &str = "elsewhere/__init__.py,sha256=x,1\n__pycache__/single.cpython-314.pyc,,\nsingle.py,,\n\
+                      native.cpython-314-x86_64-linux-gnu.so,,\nhook.pth,,\nLICENSE,,\nsome_dist-1.0.dist-info/METADATA,,\n\
+                      ../../bin/tool,,\n";
+
+// An activated environment wins over the project's `.venv`.
+#[test]
+fn unused_dependency_reads_the_active_environment() {
+    let root = common::project(&[
+        ("pyproject.toml", "[project]\nname = \"pkg\"\ndependencies = [\"some-dist\"]\n"),
+        ("pkg/__init__.py", "import elsewhere\n"),
+        ("active/pyvenv.cfg", ""),
+        ("active/lib/python3.14/site-packages/some_dist-1.0.dist-info/top_level.txt", "elsewhere\n"),
+        (".venv/pyvenv.cfg", ""),
+    ]);
+    let active = root.path().join("active");
+    let (_, stdout, _) = common::simplint_with(
+        root.path(),
+        &["check", "--no-cache", "--select", "unused-dependency"],
+        "",
+        &[("VIRTUAL_ENV", active.to_str().expect("utf-8 path"))],
+    );
+    assert_eq!(common::reports(&stdout, "SMP313"), Vec::<&str>::new(), "{stdout}");
+}
+
 #[test_case("from ._api import canonical as _canonical\n\nVALUE = _canonical\n", Some("from ._api import canonical\n\nVALUE = canonical\n") ; "from_import")]
 #[test_case("import os as _os\n\nVALUE = _os.sep\n", Some("import os\n\nVALUE = os.sep\n") ; "module_import")]
 #[test_case("import os.path as _path\n\nVALUE = _path.sep\n", None ; "dotted_import")]

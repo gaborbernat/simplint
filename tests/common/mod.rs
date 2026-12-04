@@ -63,7 +63,7 @@ pub fn simplint_with(root: &Path, args: &[&str], stdin: &str, env: &[(&str, &str
     )
 }
 
-// Keep user configuration, output settings and cache overrides out of CLI tests.
+// Keep user configuration, output settings, cache overrides and the active environment out of CLI tests.
 pub fn command(root: &Path) -> process::Command {
     let mut command = process::Command::new(assert_cmd::cargo::cargo_bin("simplint"));
     command
@@ -74,6 +74,7 @@ pub fn command(root: &Path) -> process::Command {
         .env_remove("SIMPLINT_OUTPUT_FILE")
         .env_remove("SIMPLINT_NO_CACHE")
         .env_remove("RUFF_CACHE_DIR")
+        .env_remove("VIRTUAL_ENV")
         .env_remove("TERM")
         .env_remove("FORCE_COLOR")
         .env_remove("CLICOLOR_FORCE");
