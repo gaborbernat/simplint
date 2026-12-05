@@ -45,6 +45,22 @@ fn uncertain_lazy_import_grades_a_long_method_chain(last: &str, entries: &str, e
     assert_eq!(uncertain_of(&settings, "SMP319", &files), [uncertain_target(effects)]);
 }
 
+// Each function calls the next, so the module defines one per link; counting the module's bindings of each function's
+// name over all of them took time quadratic in its definitions.
+#[test]
+fn uncertain_lazy_import_grades_a_long_function_chain() {
+    let count = 50000;
+    let mut lib = String::from("STATE = []\n");
+    for at in 0..count - 1 {
+        write!(lib, "\n\ndef f{at}():\n    f{}()\n", at + 1).expect("write to a string");
+    }
+    write!(lib, "\n\ndef f{}():\n    STATE.append(1)\n", count - 1).expect("write to a string");
+    let target = ("pkg/target.py", "from pkg.lib import f0\n\nf0()\n");
+    let files = [("pkg/__init__.py", ""), LAZY_MAIN, ("pkg/lib.py", &lib), target];
+    let effects = "`pkg.lib.f0` (call at `pkg/target.py:3`; changes `pkg.lib.STATE`)";
+    assert_eq!(uncertain_of("", "SMP319", &files), [uncertain_target(effects)]);
+}
+
 #[test_case(
     tiered!("WHERE = Counter().where"),
     &["`pkg.lib.Counter.where` (method, read at `pkg/target.py:6`) attribute-read"]
