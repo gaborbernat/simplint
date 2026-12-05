@@ -2,16 +2,13 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{self as ast, Expr, ExprContext, Stmt};
 use rustc_hash::FxHashSet;
 
+use super::harmless_table::fills_its_receiver;
 use crate::syntax::{
     NamespaceKey, ScopedWalk, holds_literals, is_name, is_namespace_call, leading_name, namespace_key, pattern_capture,
     target_names, visit_class_header, visit_function_header,
 };
 
 const NAMESPACE_READS: [&str; 6] = ["__contains__", "copy", "get", "items", "keys", "values"];
-
-// The methods of the builtin containers that put their arguments in the object.
-pub(super) const FILLING_METHODS: [&str; 9] =
-    ["__setitem__", "add", "append", "appendleft", "extend", "extendleft", "insert", "setdefault", "update"];
 
 // What code other than a module's own bindings may set: a module variable through a function's `global` statement, a
 // write through `globals()`, or one through `vars()` and `locals()` with no argument at module level, where a computed
@@ -95,7 +92,7 @@ impl<'a> Rebinding<'a> {
     // passed to it.
     fn fill_by_call(&mut self, func: &'a Expr, arguments: &'a ast::Arguments) {
         if let Expr::Attribute(ast::ExprAttribute { value, attr, .. }) = func
-            && FILLING_METHODS.contains(&attr.as_str())
+            && fills_its_receiver(attr)
             && let Some((_, root)) = leading_name(value)
             && !arguments.iter_source_order().all(|argument| holds_literals(argument.value()))
         {

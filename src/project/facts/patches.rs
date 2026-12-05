@@ -2,7 +2,7 @@ use ruff_python_ast::{self as ast, Expr, ExprContext};
 
 use crate::syntax::{holds_literals, last_segment};
 
-use super::rebinding::FILLING_METHODS;
+use super::harmless_table::fills_its_receiver;
 use super::visitor::FactVisitor;
 
 // The value `setattr(module, "name", value)`, `monkeypatch.setattr("module.name", value)` or `mock.patch` stores;
@@ -88,7 +88,7 @@ impl FactVisitor<'_> {
             }
             Expr::Call(ast::ExprCall { func, arguments, .. })
                 if let Expr::Attribute(ast::ExprAttribute { value, attr, .. }) = &**func
-                    && FILLING_METHODS.contains(&attr.as_str()) =>
+                    && fills_its_receiver(attr) =>
             {
                 (value, !arguments.iter_source_order().all(|argument| holds_literals(argument.value())))
             }

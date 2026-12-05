@@ -23,6 +23,7 @@ pub(crate) use defers::{Deferral, ListedEntry, ListedModule, lazy_modules_value,
 pub(crate) use doctests::doctest_code;
 pub(crate) use effects::{CHROOTS, CODE_RUNNERS, FINALIZER, IMPORT_HOOK, SYS_MODULES, is_own_entry};
 pub(in crate::project) use fixtures::PYTEST_PLUGINS_REQUEST;
+pub(crate) use harmless_table::changes_a_shared_row;
 pub(in crate::project) use harmless_table::{
     ABSTRACT_BASE_MODULES, CONTAINERS, Calls, ENUM_HOOKS, HARMLESS_CONTEXT_MANAGERS, HARMLESS_METACLASSES,
     NAMED_TUPLE_HELPERS, NAMED_TUPLE_HOOKS, PLAIN_BASES, PROPERTIES, READ_ONLY_METHODS, changes_its_receiver,

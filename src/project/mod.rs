@@ -12,8 +12,8 @@ use std::path::Path;
 
 pub use docs::{AutoclassContent, DocReferences};
 pub(crate) use facts::{
-    CHROOTS, CODE_RUNNERS, Deferral, FINALIZER, IMPORT_HOOK, ListedEntry, ListedModule, SYS_MODULES, doctest_code,
-    is_own_entry, lazy_modules_value, listed_entries, may_name,
+    CHROOTS, CODE_RUNNERS, Deferral, FINALIZER, IMPORT_HOOK, ListedEntry, ListedModule, SYS_MODULES,
+    changes_a_shared_row, doctest_code, is_own_entry, lazy_modules_value, listed_entries, may_name,
 };
 pub use facts::{Change, Effect, FileFacts, Parts, Signature};
 pub use index::{

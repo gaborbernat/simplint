@@ -7,7 +7,7 @@ use ruff_text_size::Ranged;
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::lint::walker::{Scope, Walker};
-use crate::syntax::CONTAINER_MUTATORS;
+use crate::project::changes_a_shared_row;
 
 // Sharing rows is harmless until one is mutated. Check for a mutation through the assignment target.
 pub fn statement<'a>(walker: &mut Walker<'_, 'a>, stmt: &'a Stmt) {
@@ -122,7 +122,7 @@ impl<'a> Visitor<'a> for Mutation<'_> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(ast::ExprCall { func, .. }) = expr
             && let Expr::Attribute(ast::ExprAttribute { value, attr, .. }) = func.as_ref()
-            && CONTAINER_MUTATORS.contains(&attr.as_str())
+            && changes_a_shared_row(attr)
             && self.is_element(value)
         {
             self.found = true;
