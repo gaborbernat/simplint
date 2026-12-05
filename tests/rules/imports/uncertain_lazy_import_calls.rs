@@ -994,9 +994,7 @@ fn reports_with(main: &str, plugin: &str) -> Vec<String> {
     ]);
     lazy_diagnostics(root.path(), "SMP318,SMP319", &[&["--no-cache"][..], &every_tier(root.path())].concat())
         .iter()
-        .map(|diagnostic| {
-            format!("{} {}", common::text(&diagnostic["code"]), common::text(&diagnostic["message"]))
-        })
+        .map(|diagnostic| format!("{} {}", common::text(&diagnostic["code"]), common::text(&diagnostic["message"])))
         .collect()
 }
 

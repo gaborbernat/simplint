@@ -71,7 +71,8 @@ fn side_effect_lazy_import_leaves_a_load_that_reads_nothing_lazily(target: &str)
 #[test_case("lazy from pkg.helper import value\n\nX = value\n" ; "name_another_module_binds_lazily")]
 #[test_case("lazy import pkg.heavy as heavy\n\n\ndef setup():\n    return heavy.path\n\n\nsetup()\n" ; "read_in_a_function_the_load_calls")]
 fn side_effect_lazy_import_reports_what_reading_an_own_lazy_name_loads(target: &str) {
-    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
+    let found: Vec<String> =
+        own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, [deferred_target(HEAVY_EFFECT)]);
 }
 
@@ -103,7 +104,8 @@ fn own_reads(target: &str) -> Vec<String> {
     ; "after_statements_that_run_nothing"
 )]
 fn side_effect_lazy_import_leaves_an_own_lazy_import_the_next_statement_reads(target: &str) {
-    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/target"))).collect();
+    let found: Vec<String> =
+        own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/target"))).collect();
     assert_eq!(found, Vec::<String>::new());
 }
 

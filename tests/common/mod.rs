@@ -319,7 +319,8 @@ fn lint_fixture(rule: &str, fixture: &str, target_version: &str) -> String {
             !fix.is_empty() || !ALWAYS_FIXABLE.contains(code),
             "{fixture}: {code} advertises an always-available fix but offered none for {message}"
         );
-        writeln!(output, "{}:{} {code} {}{fix}", location["row"], location["column"], portable(message)).expect("write");
+        writeln!(output, "{}:{} {code} {}{fix}", location["row"], location["column"], portable(message))
+            .expect("write");
     }
     if diagnostics.iter().any(|diagnostic| !diagnostic["fix"].is_null()) {
         // The run fixes every fixture of the copy, so only the summary lines of this one count.

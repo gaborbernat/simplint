@@ -31,7 +31,12 @@ fn uncertain_lazy_import_grades_what_a_load_runs(entries: &str, effects: &str) {
     "`pkg.lib.C.m0` (method at `pkg/target.py:3`) unproven-method-call"
     ; "unproven"
 )]
-#[test_case("return tempfile.gettempdir()", "\"error::unknown\"", "`pkg.lib.C.m0` (method at `pkg/target.py:3`)" ; "unknown")]
+#[test_case(
+    "return tempfile.gettempdir()",
+    "\"error::unknown\"",
+    "`pkg.lib.C.m0` (method at `pkg/target.py:3`)"
+    ; "unknown"
+)]
 fn uncertain_lazy_import_grades_a_long_method_chain(last: &str, entries: &str, effects: &str) {
     let count = 20000;
     let mut lib = String::from("import tempfile\n\nSTATE = []\n\n\nclass C:\n");
