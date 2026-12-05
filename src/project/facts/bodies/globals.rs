@@ -148,9 +148,10 @@ impl<'a> Globals<'a> {
                 }
         });
         let displays = every_binding(&names, &bindings, |value, _| is_container_display(value));
-        let pure = pure_literals(&names, &bindings, annotated, &rebinding);
-        let tables = module_tables(&bindings, &rebinding, aliases);
-        let once = |name: &str| once(&bindings, name);
+        let single = bound_once(&bindings);
+        let pure = pure_literals(&names, &bindings, annotated, &single, &rebinding);
+        let tables = module_tables(&bindings, &single, &rebinding, aliases);
+        let once = |name: &str| single.contains(name);
         let mut made: Vec<(&str, &Expr, Option<&ast::ExprCall>)> = values
             .into_iter()
             .filter(|(name, _)| !aliases.contains_key(name))
@@ -439,12 +440,13 @@ fn pure_literals<'a>(
     names: &FxHashMap<&'a str, Global<'a>>,
     bindings: &[(&'a str, Option<&Expr>, bool)],
     annotated: Vec<&'a str>,
+    once: &FxHashSet<&str>,
     rebinding: &Rebinding,
 ) -> Vec<&'a str> {
     let mut pure = every_binding(names, bindings, |value, scope| values::holds_frozen(value, scope));
     // A variable bound once and annotated as a builtin container of builtin values holds one, as annotations are
     // trusted.
-    pure.extend(annotated.into_iter().filter(|name| once(bindings, name)));
+    pure.extend(annotated.into_iter().filter(|name| once.contains(name)));
     pure.sort_unstable();
     pure.dedup();
     // A filled object stays the builtin its binding made, but holds what the filling put in it.
@@ -454,18 +456,23 @@ fn pure_literals<'a>(
 
 fn module_tables<'a>(
     bindings: &[(&'a str, Option<&'a Expr>, bool)],
+    once: &FxHashSet<&str>,
     rebinding: &Rebinding,
     aliases: &FxHashMap<&str, String>,
 ) -> FxHashMap<&'a str, Vec<(&'a str, &'a str)>> {
     bindings
         .iter()
-        .filter(|(name, ..)| once(bindings, name) && !rebinding.mutated.contains(name))
+        .filter(|(name, ..)| once.contains(name) && !rebinding.mutated.contains(name))
         .filter_map(|(name, value, _)| Some((*name, string_items(value.as_ref()?, aliases)?)))
         .collect()
 }
 
-fn once(bindings: &[(&str, Option<&Expr>, bool)], name: &str) -> bool {
-    bindings.iter().filter(|(bound, ..)| *bound == name).count() == 1
+fn bound_once<'a>(bindings: &[(&'a str, Option<&Expr>, bool)]) -> FxHashSet<&'a str> {
+    let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
+    for (name, ..) in bindings {
+        *counts.entry(name).or_default() += 1;
+    }
+    counts.into_iter().filter_map(|(name, count)| (count == 1).then_some(name)).collect()
 }
 
 // The items of a dict display of strings, or of a read-only view of one.
