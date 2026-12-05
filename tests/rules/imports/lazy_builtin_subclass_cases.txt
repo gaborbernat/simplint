@@ -1,0 +1,406 @@
+=== leak/l_basename_strsub_preexisting
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def rfind(self, *a):
+        LOG.append("rfind")
+        return str.rfind(self, *a)
+E = S("x/y")
+--- pkg/target.py
+import os.path
+from pkg.other import E
+os.path.basename(E)
+=== leak/t_abspath_strsub: os.path.abspath(E)
+=== leak/t_expanduser_strsub: os.path.expanduser(E)
+=== leak/t_isabs_strsub: os.path.isabs(E)
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+E = S("x")
+--- pkg/target.py
+import os.path
+from pkg.other import E
+$
+=== leak/t_expandvars_strsub
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __contains__(self, x):
+        LOG.append("contains")
+        return str.__contains__(self, x)
+E = S("x")
+--- pkg/target.py
+import os.path
+from pkg.other import E
+os.path.expandvars(E)
+=== leak/t_json_loads_strsub
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+E = S("1")
+--- pkg/target.py
+import json
+from pkg.other import E
+json.loads(E)
+=== leak/t_newtype_contains
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __contains__(self, x):
+        LOG.append("contains")
+        return str.__contains__(self, x)
+E = S("N")
+--- pkg/target.py
+import typing
+from pkg.other import E
+typing.NewType(E, int)
+=== leak/t_os_environ_get_strsub: os.environ.get(E)
+=== leak/t_os_getenv_strsub: os.getenv(E)
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def encode(self, *a, **k):
+        LOG.append("encode")
+        return str.encode(self, *a, **k)
+E = S("HOME")
+--- pkg/target.py
+import os
+from pkg.other import E
+$
+=== leak/t_random_seed_strsub
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def encode(self, *a, **k):
+        LOG.append("encode")
+        return str.encode(self, *a, **k)
+E = S("seed")
+--- pkg/target.py
+import random
+from pkg.other import E
+random.Random(E)
+=== leak/t_realpath_strsub
+reports SMP319:unsafe-method-call,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+    def split(self, *a):
+        LOG.append("split")
+        return str.split(self, *a)
+E = S("x/y")
+--- pkg/target.py
+import os.path
+from pkg.other import E
+os.path.realpath(E)
+=== leak/t_uuid_hex_strsub
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def replace(self, *a):
+        LOG.append("replace")
+        return str.replace(self, *a)
+E = S("12345678123456781234567812345678")
+--- pkg/target.py
+import uuid
+from pkg.other import E
+uuid.UUID(E)
+=== leak/t_uuid_int_compare
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C(int):
+    def __ge__(self, other):
+        LOG.append("ge")
+        return True
+    def __lt__(self, other):
+        return True
+E = C(5)
+--- pkg/target.py
+import uuid
+from pkg.other import E
+uuid.UUID(int=E)
+=== leak/tf_abspath_strsub: os.path.abspath(E)
+=== leak/tf_expanduser_strsub: os.path.expanduser(E)
+=== leak/tf_isabs_strsub: os.path.isabs(E)
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os.path
+from pkg.other import E
+def run():
+    $
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+E = S("x")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_expandvars_strsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os.path
+from pkg.other import E
+def run():
+    os.path.expandvars(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __contains__(self, x):
+        LOG.append("contains")
+        return str.__contains__(self, x)
+E = S("x")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_json_loads_strsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import json
+from pkg.other import E
+def run():
+    json.loads(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+E = S("1")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_l_basename_strsub_preexisting
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os.path
+from pkg.other import E
+def run():
+    os.path.basename(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def rfind(self, *a):
+        LOG.append("rfind")
+        return str.rfind(self, *a)
+E = S("x/y")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_newtype_contains
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import typing
+from pkg.other import E
+def run():
+    typing.NewType(E, int)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __contains__(self, x):
+        LOG.append("contains")
+        return str.__contains__(self, x)
+E = S("N")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_os_environ_get_strsub: os.environ.get(E)
+=== leak/tf_os_getenv_strsub: os.getenv(E)
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os
+from pkg.other import E
+def run():
+    $
+--- pkg/other.py
+LOG = []
+class S(str):
+    def encode(self, *a, **k):
+        LOG.append("encode")
+        return str.encode(self, *a, **k)
+E = S("HOME")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_random_seed_strsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import random
+from pkg.other import E
+def run():
+    random.Random(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def encode(self, *a, **k):
+        LOG.append("encode")
+        return str.encode(self, *a, **k)
+E = S("seed")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_realpath_strsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os.path
+from pkg.other import E
+def run():
+    os.path.realpath(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+    def split(self, *a):
+        LOG.append("split")
+        return str.split(self, *a)
+E = S("x/y")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_uuid_hex_strsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import uuid
+from pkg.other import E
+def run():
+    uuid.UUID(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def replace(self, *a):
+        LOG.append("replace")
+        return str.replace(self, *a)
+E = S("12345678123456781234567812345678")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_uuid_int_compare
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import uuid
+from pkg.other import E
+def run():
+    uuid.UUID(int=E)
+--- pkg/other.py
+LOG = []
+class C(int):
+    def __ge__(self, other):
+        LOG.append("ge")
+        return True
+    def __lt__(self, other):
+        return True
+E = C(5)
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/y_re_pattern_sub_strsub_template
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import re
+from pkg.other import E
+PATTERN = re.compile("a")
+def run():
+    return PATTERN.sub(E, "a")
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __getitem__(self, index):
+        LOG.append("getitem")
+        return str.__getitem__(self, index)
+E = S("\\g<0>")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== gap/leak_e_intenum_member_add_override_base
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Base(int):
+    def __add__(self, other):
+        LOG.append("add")
+        return int(self) + other
+class Num(Base, enum.Enum):
+    ONE = 1
+--- pkg/target.py
+from pkg.other import Num
+Num.ONE.__add__(1)
+
+=== gap/leak_l_maketrans_dict_keys
+reports SMP319:unknown-object,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+TABLE = "abc"
+class H(str):
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H("a")
+--- pkg/target.py
+from pkg.other import TABLE, E
+TABLE.maketrans({E: "b"})
+
+=== gap/leak_tf_l_maketrans_dict_keys
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import TABLE, E
+def run():
+    TABLE.maketrans({E: "b"})
+--- pkg/other.py
+LOG = []
+TABLE = "abc"
+class H(str):
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H("a")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/holes_k_dict_missing
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class D(dict):
+    def __missing__(self, key):
+        LOG.append("missing")
+        return 1
+TABLE = D()
+--- pkg/target.py
+from pkg.other import TABLE
+X = TABLE["k"]
+
+=== gap/holes_q_dict_subclass_missing_get
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class D(dict):
+    def __missing__(self, key):
+        LOG.append("missing")
+        return 1
+TABLE = D(a=1)
+--- pkg/target.py
+from pkg.other import TABLE
+X = TABLE["b"]

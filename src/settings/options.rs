@@ -13,7 +13,9 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::lint::registry::RuleSet;
+use crate::settings::LazyFilterEntry;
 use crate::settings::api::{DocstringStyle, ProjectKindOption};
+use crate::settings::python::{Python, PythonOption};
 use crate::settings::schema::RuleSelectorSchema;
 
 // Ruff's `Configuration` for simplint's options: one layer of settings, before it is resolved, so the command line can
@@ -98,7 +100,7 @@ pub(super) struct PerFileIgnoreSource {
 impl Configuration {
     // Relative patterns are anchored at `base`: the project root for a file, the working directory for the command
     // line.
-    pub(crate) fn from_options(options: SimplintOptions, base: &Path, source: &Source) -> Self {
+    pub(crate) fn from_options(mut options: SimplintOptions, base: &Path, source: &Source) -> Self {
         let tag = |setting: &'static str, selectors: Vec<String>| {
             selectors.into_iter().map(|text| Selector { text, setting, source: source.clone() }).collect_vec()
         };
@@ -138,6 +140,11 @@ impl Configuration {
             project: ProjectOptions {
                 max_paragraph_words: options.max_paragraph_words,
                 naming: options.naming.unwrap_or_default(),
+                python: options
+                    .imports
+                    .as_mut()
+                    .and_then(|imports| imports.python.take())
+                    .map(|python| Python::of(python, base, source)),
                 imports: options.imports.unwrap_or_default(),
                 logic: options.logic.unwrap_or_default(),
                 classes: options.classes.unwrap_or_default(),
@@ -193,6 +200,8 @@ pub(super) struct ProjectOptions {
     pub(super) max_paragraph_words: Option<usize>,
     pub(super) naming: NamingOptions,
     pub(super) imports: ImportsOptions,
+    // `imports.python`, taken out of `imports` with the place it was written.
+    pub(super) python: Option<Python>,
     pub(super) logic: LogicOptions,
     pub(super) classes: ClassesOptions,
     pub(super) project_kind: Option<ProjectKindOption>,
@@ -206,6 +215,7 @@ impl ProjectOptions {
             max_paragraph_words: self.max_paragraph_words.or(other.max_paragraph_words),
             naming: self.naming.combine(other.naming),
             imports: self.imports.combine(other.imports),
+            python: self.python.or(other.python),
             logic: self.logic.combine(other.logic),
             classes: self.classes.combine(other.classes),
             project_kind: self.project_kind.or(other.project_kind),
@@ -582,6 +592,39 @@ pub struct ImportsOptions {
         "#
     )]
     pub(crate) require_lazy_modules: Option<bool>,
+
+    /// Which effects `side-effect-lazy-import` (`SMP318`), `uncertain-lazy-import` (`SMP319`) and
+    /// `order-dependent-lazy-import` (`SMP320`) report. What `SMP318` and `SMP320` report also keeps an import eager
+    /// for `missing-lazy-module` (`SMP314`) and `up-type-checking-lazy-import` (`SMP306`). Each entry is
+    /// `action:subject:kind:module`: `error` or `ignore`, a glob on what the report names, a rule, tier, family or
+    /// detector, and a glob on the module it blames. Trailing fields may be left out and an empty field matches
+    /// anything. The entries follow the built-in ones, which report all but the `unproven` and `unknown` tiers, and the
+    /// last entry that matches decides.
+    #[option(
+        default = "[]",
+        value_type = "list[str]",
+        example = r#"
+            # Let modules register `atexit` handlers when first used, and leave the plugins alone.
+            filter-lazy-effects = ["ignore:atexit.register:process-call", "ignore:::app.plugins.*"]
+        "#
+    )]
+    pub(crate) filter_lazy_effects: Option<Vec<LazyFilterEntry>>,
+
+    /// The Python environment whose installed packages `up-type-checking-lazy-import` (`SMP306`),
+    /// `missing-lazy-module` (`SMP314`) and `side-effect-lazy-import` (`SMP318`) read: its directory or the interpreter
+    /// inside it, relative to the project root. Without it, simplint reads ty's `environment.python` from `ty.toml` or
+    /// `[tool.ty]`, else finds the environment as ty does: `VIRTUAL_ENV`, an active Conda or Pixi environment, `.venv`
+    /// in the project root, a base Conda environment, then `python3` or `python` on `PATH`. `false` reads no
+    /// environment, ty's setting included. No interpreter is started.
+    #[option(
+        default = "null",
+        value_type = "str | false",
+        example = r#"
+            # Read the packages installed in this virtual environment.
+            python = ".venv-3.15"
+        "#
+    )]
+    pub(crate) python: Option<PythonOption>,
 }
 
 impl ImportsOptions {
@@ -590,6 +633,9 @@ impl ImportsOptions {
             module_attributes: self.module_attributes.or(other.module_attributes),
             module_attribute_scope: self.module_attribute_scope.or(other.module_attribute_scope),
             require_lazy_modules: self.require_lazy_modules.or(other.require_lazy_modules),
+            filter_lazy_effects: self.filter_lazy_effects.or(other.filter_lazy_effects),
+            // `from_options` takes `python` out into `ProjectOptions`, so no side holds one here.
+            python: None,
         }
     }
 }

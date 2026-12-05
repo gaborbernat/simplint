@@ -11,7 +11,7 @@ use rustc_hash::FxHashMap;
 
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
-use crate::syntax::{Visibility, for_each_body, import_aliases, is_lazy, is_stdlib_root};
+use crate::syntax::{Visibility, for_each_body, import_aliases, is_lazy, is_stdlib_root, is_within};
 
 pub fn module_attribute_import(checker: &Checker) {
     let semantic = checker.semantic();
@@ -182,9 +182,7 @@ impl<'a> Scope<'a> {
     }
 
     fn names(&self, module: &str) -> bool {
-        self.modules
-            .iter()
-            .any(|listed| module.strip_prefix(listed).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
+        self.modules.iter().any(|listed| is_within(module, listed))
     }
 }
 

@@ -8,6 +8,7 @@ use ruff_linter::package::PackageRoot;
 use super::files::{Documentation, ProjectInputs, RunFile};
 use crate::lint::registry::{Rule, RuleSet};
 use crate::project::cache::FileKey;
+use crate::project::installed::InstalledModules;
 use crate::project::{Parts, SearchRoots};
 
 // A cache entry stored under the same digest was computed from the same index, which then need not be built.
@@ -19,6 +20,7 @@ pub(super) fn run_digest(
     roots: &SearchRoots,
     startup: &[String],
     projects: &[ProjectInputs],
+    installed: &InstalledModules,
     docs: &Documentation,
     parts: Parts,
 ) -> u64 {
@@ -56,11 +58,31 @@ pub(super) fn run_digest(
             role.cache_key(&mut hasher);
         }
     }
+    // Installing a package changes `site-packages`, which rebuilds the index only when a lazy import may defer it.
+    if installed.depends_on_environment() {
+        for (root, environment) in projects.iter().flat_map(|project| &project.environments) {
+            root.cache_key(&mut hasher);
+            if let Some(environment) = environment {
+                environment.digest(&mut hasher);
+            }
+        }
+        installed.digest(&mut hasher);
+    }
     for (project, references) in docs.iter().sorted_unstable_by_key(|(project, _)| *project) {
         project.cache_key(&mut hasher);
         references.cache_key(&mut hasher);
     }
     parts.cache_key(&mut hasher);
+    hasher.finish()
+}
+
+// Which files the run indexes and which of them it lints, which the record of the installed modules it read is kept by.
+pub(super) fn run_files(files: &[RunFile]) -> u64 {
+    let mut hasher = CacheKeyHasher::new();
+    for file in files {
+        file.path.cache_key(&mut hasher);
+        file.linted.cache_key(&mut hasher);
+    }
     hasher.finish()
 }
 

@@ -1,0 +1,916 @@
+=== noise/helper_filling_its_own_globals_in_a_function
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/exports.py
+def export(namespace, name):
+    namespace[name] = None
+
+
+def install():
+    export(globals(), "connect")
+--- pkg/target.py
+from pkg.exports import install
+
+install()
+=== noise/closure_stored_then_called_through_its_holder
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/hooks.py
+LOG = []
+
+
+class Holder:
+    pass
+
+
+def attach():
+    holder = Holder()
+
+    def hook():
+        LOG.append(1)
+
+    holder.hook = hook
+    holder.hook()
+--- pkg/target.py
+from pkg.hooks import attach
+
+attach()
+=== noise/method_result_of_a_project_object_held_in_a_local
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/parsing.py
+SEEN = []
+
+
+class Sized:
+    def __len__(self):
+        SEEN.append(self)
+        return 0
+
+
+class Maker:
+    def make(self):
+        return Sized()
+
+
+def compute_max_logs():
+    made = Maker().make()
+    return len(made)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs()
+=== noise/builtin_method_result_rebound_by_a_walrus
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/parsing.py
+SEEN = []
+
+
+class Sized:
+    def __len__(self):
+        SEEN.append(self)
+        return 0
+
+
+def compute_max_logs(raw: str) -> int:
+    stripped = raw.strip()
+    if stripped and (stripped := Sized()):
+        return 1
+    return len(stripped)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs("5")
+=== noise/loops_unpacking_other_iterables
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/helper.py
+def pairs(names, values):
+    found = {}
+    for name, value in zip(names, values):
+        found[name] = value
+    for [first, second] in [(1, 2)]:
+        found[first] = second
+    return found
+--- pkg/target.py
+from pkg.helper import pairs
+
+FOUND = pairs(["a"], [1])
+=== noise/method_result_of_a_local_rebound_from_itself
+reports SMP319:unproven-function-call; by default nothing
+--- pkg/parsing.py
+def compute_max_logs(raw):
+    text = raw
+    text = text.strip()
+    return len(text)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs("5")
+=== s5/augassign_fresh_elem
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+REG = []
+def f(x):
+    holder = [REG]
+    holder[0] += [x]
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/augassign_param
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+def f(target, x):
+    target += [x]
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+from pkg.reg import REG
+f(REG, "a")
+=== s5/augassign_set_or
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+SEEN = set()
+def f(x):
+    s = SEEN
+    s |= {x}
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/b_consume_iterator
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import ITEMS
+def f():
+    for x in ITEMS:
+        return x
+--- pkg/other.py
+ITEMS = iter([1, 2, 3])
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_init_aug_classattr
+reports SMP319:unproven-function-call
+--- pkg/other.py
+class C:
+    items = []
+    def __init__(self, x):
+        self.items += [x]
+--- pkg/target.py
+from pkg.other import C
+C(1)
+=== s5/b_init_del_self_attr_alias
+reports SMP319:unproven-function-call
+--- pkg/other.py
+class Registry:
+    pass
+REG = Registry()
+class C:
+    def __init__(self):
+        self.__dict__ = REG.__dict__
+        self.x = 1
+--- pkg/target.py
+from pkg.other import C
+C()
+=== s5/b_init_store_on_self_global
+reports SMP319:unproven-function-call
+--- pkg/other.py
+class Registry:
+    pass
+REG = Registry()
+class C:
+    def __init__(self):
+        self.reg = REG
+        self.reg.items = [1]
+--- pkg/target.py
+from pkg.other import C
+C()
+=== s5/b_match_capture
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import REG
+def f():
+    match REG:
+        case {"k": v}:
+            v.append(1)
+--- pkg/other.py
+REG = {"k": []}
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_nested_raise_escapes
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+def f():
+    try:
+        def g():
+            raise ValueError("x")
+    except ValueError:
+        pass
+    g()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/dunder_str_param
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+def f(x):
+    return str(x)
+--- pkg/other.py
+REG = []
+class C:
+    def __str__(self):
+        REG.append(1)
+        return "c"
+--- pkg/target.py
+from pkg.helper import f
+from pkg.other import C
+f(C())
+=== s5/fp_init_validate_raise
+reports SMP319:unproven-function-call
+--- pkg/other.py
+class C:
+    def __init__(self, x):
+        if x < 0:
+            raise ValueError("neg")
+        self.x = x
+--- pkg/target.py
+from pkg.other import C
+X = C(1)
+=== s5/init_nested_self
+reports SMP319:unproven-function-call
+--- pkg/other.py
+from pkg.reg import SHARED
+class C:
+    def __init__(self):
+        def put(self):
+            self.x = 1
+        put(SHARED)
+--- pkg/reg.py
+class Holder:
+    pass
+SHARED = Holder()
+--- pkg/target.py
+from pkg.other import C
+C()
+=== s5/init_self_rebound
+reports SMP319:unproven-function-call
+--- pkg/other.py
+from pkg.reg import SHARED
+class C:
+    def __init__(self):
+        self = SHARED
+        self.x = 1
+--- pkg/reg.py
+class Holder:
+    pass
+SHARED = Holder()
+--- pkg/target.py
+from pkg.other import C
+C()
+=== s5/passed_bound_method
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import re
+SEEN = {}
+def f(s):
+    return re.sub(r"\w", SEEN.setdefault, s)
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/shadow_list
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+REG = []
+def list():
+    return REG
+def f(x):
+    items = list()
+    items.append(x)
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s6/a_body_chainmap_write
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import collections
+from pkg.reg import REG
+def f():
+    cm = collections.ChainMap(REG)
+    cm["k"] = 1
+--- pkg/reg.py
+REG = {}
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_body_globals_write
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+REG = []
+def f():
+    globals()["REG"].append(1)
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_boolop_receiver: (REG or []).append(x)
+=== s6/a_ifexp_receiver: (REG if x else []).append(x)
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    $
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/a_binop_iadd_result
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    (INST + 1).append(2)
+--- pkg/other.py
+LOG = []
+class C:
+    def __add__(self, o):
+        return LOG
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_dict_copy_nested: config.get("handlers").append(h)
+=== s6/a_list_copy_elem_setdefault: config.setdefault("handlers", []).append(h)
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import DEFAULTS
+def configure(h):
+    config = dict(DEFAULTS)
+    $
+    return config
+--- pkg/reg.py
+DEFAULTS = {"handlers": []}
+--- pkg/target.py
+from pkg.helper import configure
+CONFIG = configure("x")
+=== s6/a_fresh_get_elem
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    holder = {"k": REG}
+    holder.get("k").append(x)
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/a_fresh_pop_elem
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    holder = [REG]
+    holder.pop().append(x)
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/a_nested_fn_iter_instance
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    def get():
+        return INST
+    for _ in get():
+        pass
+--- pkg/other.py
+LOG = []
+class C:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_nested_fn_returns_global
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    def get():
+        return REG
+    get().append(x)
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/a_tuple_unpack_fresh_aug
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    a, b = [], REG
+    b += [x]
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/b_boolop_receiver2
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    (REG or []).append(x)
+--- pkg/reg.py
+REG = [0]
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== fp/dc_instantiate_other_post_init_raise
+reports SMP319:unproven-function-call
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Config:
+    port: int
+
+    def __post_init__(self) -> None:
+        if self.port < 0:
+            raise ValueError("negative port")
+--- pkg/target.py
+from .other import Config
+
+DEFAULT = Config(port=80)
+=== fp/fn_validate_raise
+reports SMP319:unproven-function-call
+--- pkg/other.py
+def require_positive(x: int) -> int:
+    if x <= 0:
+        raise ValueError(x)
+    return x
+--- pkg/target.py
+from .other import require_positive
+
+WORKERS = require_positive(4)
+=== leak/lf_split_maxsplit_index
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import N
+VERSION = "1.2"
+def run():
+    return VERSION.split(".", N)
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+N = I()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/lf_splitlines_bool
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import N
+VERSION = "1.2"
+def run():
+    return VERSION.splitlines(N)
+--- pkg/other.py
+LOG = []
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+N = B()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/lf_zfill_index
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import N
+VERSION = "1.2"
+def run():
+    return VERSION.zfill(N)
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 4
+N = I()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_argparse_formatter_class
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import argparse
+from pkg.other import Fmt
+def run():
+    argparse.ArgumentParser(prog="p", formatter_class=Fmt)
+--- pkg/other.py
+import argparse
+LOG = []
+class Fmt(argparse.HelpFormatter):
+    def __init__(self, *a, **k):
+        LOG.append("fmt")
+        super().__init__(*a, **k)
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/lf_rebound_by_other_module
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+LOG = []
+VERSION = "1.2"
+def run():
+    return VERSION.upper()
+--- pkg/setup.py
+from pkg import helper
+class S(str):
+    def upper(self):
+        helper.LOG.append("upper")
+        return "X"
+helper.VERSION = S("x")
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/lf_rebound_global
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+VERSION = "1.2"
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+LOG = []
+def init():
+    global VERSION
+    VERSION = S("x")
+init()
+def run():
+    return VERSION.upper()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/y_re_pattern_rebound_by_other
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import re
+PATTERN = re.compile("a")
+def run():
+    return PATTERN.match("a")
+--- pkg/other.py
+LOG = []
+class Evil:
+    def match(self, text):
+        LOG.append("match")
+--- pkg/setup.py
+from pkg import helper, other
+helper.PATTERN = other.Evil()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/y_re_pattern_rebound_global_same_module
+reports SMP319:unproven-function-call
+--- pkg/other.py
+import re
+LOG = []
+class Evil:
+    def match(self, text):
+        LOG.append("match")
+PATTERN = re.compile("a")
+def init():
+    global PATTERN
+    PATTERN = Evil()
+init()
+def run():
+    return PATTERN.match("a")
+--- pkg/target.py
+from pkg.other import run
+run()
+=== gap/s6_a_body_iter_shared_iterator
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.reg import IT
+def f():
+    it = iter(IT)
+    for x in it:
+        break
+--- pkg/reg.py
+IT = iter([1, 2, 3])
+STATE = []
+def snapshot():
+    STATE.append(1)
+--- pkg/target.py
+from pkg.helper import f
+from pkg.reg import IT
+f()
+
+=== gap/imported_method_that_raises
+reports SMP319:unproven-method-call
+--- pkg/helper.py
+class Widget:
+    def render(self):
+        raise RuntimeError("no")
+--- pkg/target.py
+from pkg.helper import Widget
+
+widget = Widget()
+widget.render()
+
+=== gap/leak_a_key_callback_annotated
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import ITEMS
+def key(text: str):
+    return text.lower()
+def run():
+    return sorted(ITEMS, key=key)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def lower(self):
+        LOG.append("lower")
+        return "x"
+ITEMS = [S("a"), S("b")]
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_c_html_escape_in_function
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import html
+def esc(value):
+    return html.escape(value)
+--- pkg/other.py
+LOG = []
+class R:
+    def replace(self, a, b):
+        LOG.append("replace")
+        return self
+E = R()
+--- pkg/target.py
+from pkg.helper import esc
+from pkg.other import E
+esc(E)
+
+=== gap/leak_d_stack_calls_at_decoration_helper
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+def eager(function):
+    function()
+    return function
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import deco, eager
+def g():
+    return 1
+eager(deco(g))
+
+=== gap/leak_d_wrapper_in_function_alias
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+def run():
+    g = f
+    return g()
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_lf_dict_copy_shallow_append
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+REGISTRY = {"x": []}
+def run():
+    snapshot = REGISTRY.copy()
+    snapshot["x"].append(1)
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_methodcaller_call
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import operator
+from pkg.other import E
+def run():
+    operator.methodcaller("go")(E)
+--- pkg/other.py
+LOG = []
+class M:
+    def go(self):
+        LOG.append("go")
+E = M()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_te_deprecated_applied_to_other
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+import typing_extensions
+from pkg.other import f
+def run():
+    typing_extensions.deprecated("old")(f)
+--- pkg/other.py
+LOG = []
+def f():
+    pass
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_iterated_comprehension_shared
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+SHARED = ([],)
+def run():
+    [bucket.append(1) for bucket in SHARED]
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_iterated_local_shared_element: SHARED = [[]]
+=== gap/leak_y_iterated_local_shared_element_tuple: SHARED = ([],)
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+$
+def run():
+    for bucket in SHARED:
+        bucket.append(1)
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_module_function_returns_builtin_shared
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+SHARED = {"x": []}
+def get():
+    return SHARED["x"]
+def run():
+    get().append(1)
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_z_chain_dict_get_in_function
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg.other import X
+def run():
+    return len(X)
+--- pkg/other.py
+LOG = []
+class E:
+    def __len__(self):
+        LOG.append("len")
+        return 0
+X = dict(a=E()).get("a")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_z_closure_redefined_in_branch
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    if not other.DEBUG:
+        def wrapper(*args, **kwargs):
+            return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+DEBUG = True
+--- pkg/target.py
+from pkg.helper import f
+f()
+
+=== gap/leak_z_closure_redefined_in_try
+reports SMP319:unproven-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    try:
+        pass
+    except ImportError:
+        def wrapper(*args, **kwargs):
+            return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+f()
+
+=== gap/noise2_validating_constructor
+reports SMP319:unproven-function-call,SMP319:unproven-method-call
+--- pkg/target.py
+from pkg.version import Version
+
+NEW_ENOUGH = Version("2.3") >= Version("2.2")
+--- pkg/version.py
+import re
+
+_PATTERN = re.compile(r"(\d+)\.(\d+)")
+
+
+class BadVersion(ValueError):
+    pass
+
+
+class Version:
+    def __init__(self, version: str) -> None:
+        match = _PATTERN.search(version)
+        if not match:
+            raise BadVersion(version)
+        self._key = (int(match.group(1)), int(match.group(2)))
+
+    def __ge__(self, other: "Version") -> bool:
+        return self._key >= other._key
+
+=== culprit/theme_built_at_load
+reports SMP319:unproven-function-call; by default nothing
+--- main.py
+import pkg.console
+--- pkg/console.py
+lazy from . import errors, themes
+--- pkg/errors.py
+class ConsoleError(Exception):
+    pass
+--- pkg/repr.py
+def rich_repr(cls):
+    def auto_repr(self):
+        return f"{type(self).__name__}()"
+
+    cls.__repr__ = auto_repr
+    return cls
+--- pkg/style.py
+from .repr import rich_repr
+
+
+@rich_repr
+class Style:
+    def __init__(self, *, color=None, bold=None):
+        self._color = color
+        self._bold = bold
+
+    @classmethod
+    def parse(cls, definition):
+        return cls(color=definition)
+--- pkg/default_styles.py
+from .style import Style
+
+DEFAULT_STYLES = {"none": Style(), "repr.str": Style(color="green", bold=False)}
+--- pkg/theme.py
+from .style import Style
+
+
+class Theme:
+    def __init__(self, styles):
+        self.styles = {name: Style.parse(style) if isinstance(style, str) else style for name, style in styles.items()}
+--- pkg/themes.py
+from .default_styles import DEFAULT_STYLES
+from .theme import Theme
+
+DEFAULT = Theme(DEFAULT_STYLES)

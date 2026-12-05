@@ -15,9 +15,10 @@ fn application_has_no_public_api() {
     ]);
     assert_eq!(
         check(root.path(), &["--select", "SMP901,SMP903"]).1,
-        "tool/cli.py:2:5: SMP901 Function docstring on internal code; let the name, signature and types document it\n\
-         Found 1 error.\n1 unsafe fix available with `--fix --unsafe-fixes`.\n"
-            .replace('/', std::path::MAIN_SEPARATOR_STR)
+        native(
+            "tool/cli.py:2:5: SMP901 Function docstring on internal code; let the name, signature and types document \
+             it\nFound 1 error.\n1 unsafe fix available with `--fix --unsafe-fixes`.\n"
+        )
     );
 }
 
@@ -304,11 +305,10 @@ fn lazy_module_offers_what_it_defines() {
     ]);
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
-        format!(
-            "pkg{sep}_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
-             `pkg{sep}plain.py` re-exports it; if nothing imports the project, set \
-             `project-kind = \"application\"`\nFound 1 error.\n",
-            sep = std::path::MAIN_SEPARATOR_STR
+        native(
+            "pkg/_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
+             `pkg/plain.py` re-exports it; if nothing imports the project, set \
+             `project-kind = \"application\"`\nFound 1 error.\n"
         )
     );
 }

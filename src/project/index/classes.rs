@@ -2,9 +2,9 @@ use std::cell::RefCell;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::FileId;
 use super::reach::starred_by_importer;
 use super::resolve::{ClassBase, ClassKey, ModuleFacts};
+use super::{FileId, FileIds};
 use crate::project::facts::ImportBinding;
 
 type Node<'n> = (FileId, &'n str);
@@ -15,18 +15,29 @@ pub(super) struct Reexports<'b> {
     bound: Bound<'b>,
     pub(super) starred: FxHashMap<FileId, Vec<FileId>>,
     acyclic: FxHashSet<FileId>,
+    // The names a file binds by imports of different origins of the run that may each run, as a fallback for a
+    // missing package does: which one a name holds depends on what imports at run time.
+    pub(super) ambiguous: FxHashSet<(FileId, &'b str)>,
 }
 
 impl<'b> Reexports<'b> {
     pub(super) fn new(bindings: &[(FileId, FileId, &'b ImportBinding)], stars: &[(FileId, FileId)]) -> Self {
         let mut bound: Bound<'b> = FxHashMap::default();
+        let mut live: FxHashMap<(FileId, &str), (FileId, &str)> = FxHashMap::default();
+        let mut ambiguous = FxHashSet::default();
         for (importer, source, binding) in bindings {
-            bound
-                .entry(*importer)
-                .or_default()
-                .entry(binding.bound.as_str())
-                .or_default()
-                .push((*source, binding.name.as_str()));
+            let origin = (*source, binding.name.as_str());
+            let origins = bound.entry(*importer).or_default().entry(binding.bound.as_str()).or_default();
+            // The walk tries the last origin first, which should be one a Python with lazy imports binds.
+            if binding.live {
+                origins.push(origin);
+            } else {
+                origins.insert(0, origin);
+            }
+            let key = (*importer, binding.bound.as_str());
+            if binding.live && *live.entry(key).or_insert(origin) != origin {
+                ambiguous.insert(key);
+            }
         }
         let starred = starred_by_importer(stars);
         let acyclic = acyclic_order(
@@ -34,7 +45,7 @@ impl<'b> Reexports<'b> {
         )
         .into_iter()
         .collect();
-        Self { bound, starred, acyclic }
+        Self { bound, starred, acyclic, ambiguous }
     }
 
     // Cache results per predicate. Different lookups can accept different definitions of the same name.
@@ -42,7 +53,7 @@ impl<'b> Reexports<'b> {
         &'s self,
         is_class: impl Fn(&ClassKey) -> bool + 's,
     ) -> impl Fn(FileId, &str) -> Option<ClassKey> + 's {
-        let Self { bound, starred, acyclic } = self;
+        let Self { bound, starred, acyclic, .. } = self;
         let known: RefCell<FxHashMap<(FileId, String), Option<ClassKey>>> = RefCell::default();
         move |file: FileId, name: &str| -> Option<ClassKey> {
             let mut pending: Vec<(Node, Option<Node>)> = vec![((file, name), None)];
@@ -122,6 +133,13 @@ pub(super) fn acyclic_order(edges: impl IntoIterator<Item = (FileId, FileId)>) -
     order
 }
 
+// The run's classes and the names that re-export them, which together tell what class a name holds.
+#[derive(Clone, Copy)]
+pub(super) struct Classes<'r> {
+    pub(super) graph: &'r ClassGraph<'r>,
+    pub(super) reexports: &'r Reexports<'r>,
+}
+
 pub(super) struct ClassGraph<'m> {
     pub(super) classes: FxHashMap<ClassKey, (&'m [ClassBase], &'m [String])>,
     pub(super) parents: FxHashMap<ClassKey, Vec<ClassKey>>,
@@ -130,7 +148,11 @@ pub(super) struct ClassGraph<'m> {
 }
 
 impl<'m> ClassGraph<'m> {
-    pub(super) fn of(modules: &'m FxHashMap<FileId, ModuleFacts<FileId>>, reexports: &Reexports) -> Self {
+    pub(super) fn of(
+        modules: &'m FxHashMap<FileId, ModuleFacts<FileId>>,
+        reexports: &Reexports,
+        files: &FileIds,
+    ) -> Self {
         let mut classes: FxHashMap<ClassKey, (&'m [ClassBase], &'m [String])> = FxHashMap::default();
         for (id, module) in modules {
             for (name, bases, methods) in &module.classes {
@@ -140,7 +162,7 @@ impl<'m> ClassGraph<'m> {
         let mut parents: FxHashMap<ClassKey, Vec<ClassKey>> = FxHashMap::default();
         let mut children: FxHashMap<ClassKey, Vec<ClassKey>> = FxHashMap::default();
         let mut outside: FxHashMap<ClassKey, Vec<(&'m str, &'m str)>> = FxHashMap::default();
-        let home = reexports.home(|key| classes.contains_key(key));
+        let home = or_stub(reexports.home(|key| classes.contains_key(key)), files);
         for (key, (bases, _)) in &classes {
             for (file, module, name) in *bases {
                 match file.and_then(|file| home(file, name)) {
@@ -160,13 +182,35 @@ impl<'m> ClassGraph<'m> {
         reexports.home(|key| self.classes.contains_key(key))
     }
 
+    pub(super) fn home_or_stub<'s>(
+        &'s self,
+        reexports: &'s Reexports<'_>,
+        files: &'s FileIds,
+    ) -> impl Fn(FileId, &str) -> Option<ClassKey> + 's {
+        or_stub(self.home(reexports), files)
+    }
+
     pub(super) fn descending_from(&self, is_root: impl Fn(&str, &str) -> bool) -> FxHashSet<&ClassKey> {
-        let mut pending: Vec<&ClassKey> = self
-            .outside
-            .iter()
-            .filter(|(_, bases)| bases.iter().any(|&(module, name)| is_root(module, name)))
-            .map(|(key, _)| key)
-            .collect();
+        self.closure(
+            self.outside
+                .iter()
+                .filter(|(_, bases)| bases.iter().any(|&(module, name)| is_root(module, name)))
+                .map(|(key, _)| key)
+                .collect(),
+        )
+    }
+
+    // The bases of `class` outside the run, by module and name.
+    pub(super) fn outside(&self, class: &ClassKey) -> &[(&'m str, &'m str)] {
+        self.outside.get(class).map_or(&[], Vec::as_slice)
+    }
+
+    // Every class below `class`, through any number of subclassings.
+    pub(super) fn subclasses(&self, class: &ClassKey) -> FxHashSet<&ClassKey> {
+        self.closure(self.children.get(class).into_iter().flatten().collect())
+    }
+
+    fn closure<'s>(&'s self, mut pending: Vec<&'s ClassKey>) -> FxHashSet<&'s ClassKey> {
         let mut found = FxHashSet::default();
         while let Some(key) = pending.pop() {
             if found.insert(key) {
@@ -175,4 +219,12 @@ impl<'m> ClassGraph<'m> {
         }
         found
     }
+}
+
+// A class only a stub declares, as one a compiled module defines, has its declaration in the `.pyi` beside the module.
+fn or_stub<'s>(
+    home: impl Fn(FileId, &str) -> Option<ClassKey> + 's,
+    files: &'s FileIds,
+) -> impl Fn(FileId, &str) -> Option<ClassKey> + 's {
+    move |file, name| home(file, name).or_else(|| home(files.stub_of(file)?, name))
 }

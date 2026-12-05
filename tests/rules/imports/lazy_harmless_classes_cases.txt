@@ -1,0 +1,1728 @@
+=== noise/class_with_an_abstract_base_in_a_type_expression
+reports nothing
+--- pkg/response.py
+from collections.abc import Mapping
+
+
+class Response(Mapping[str, str]):
+    def __getitem__(self, key: str) -> str:
+        return key
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+    def __or__(self, other):
+        SEEN.append(other)
+        return self
+
+    def __hash__(self):
+        SEEN.append(self)
+        return 0
+
+
+SEEN = []
+--- pkg/target.py
+from collections.abc import Awaitable, Callable
+from typing import TypeAlias
+
+from pkg.response import Response
+
+Handler: TypeAlias = Callable[[str], Awaitable[Response]]
+Option: TypeAlias = str | bool | Response
+=== noise/initializer_override_without_super
+reports nothing
+--- pkg/streams.py
+READERS = []
+
+
+class StreamReader:
+    def __init__(self, protocol):
+        self._protocol = protocol
+        READERS.append(self)
+
+
+class EmptyStreamReader(StreamReader):
+    def __init__(self) -> None:
+        self._read_eof_chunk = False
+--- pkg/target.py
+from pkg.streams import EmptyStreamReader
+
+EMPTY = EmptyStreamReader()
+=== s5/fp_attrs_like_slots
+reports nothing
+--- pkg/other.py
+class C:
+    __slots__ = ("a",)
+    def __init__(self, a):
+        self.a = a
+--- pkg/target.py
+from pkg.other import C
+X = C(1)
+=== s5/fp_enum
+reports nothing
+--- pkg/other.py
+import enum
+class Color(enum.Enum):
+    RED = "r"
+    BLUE = "b"
+--- pkg/target.py
+from pkg.other import Color
+DEFAULT = Color("r")
+FIRST = Color.RED.value
+ALL = list(Color)
+class Sub:
+    c = Color.BLUE
+=== s5/fp_exception_subclass
+reports nothing
+--- pkg/other.py
+class AppError(Exception):
+    def __init__(self, msg, code=1):
+        super().__init__(msg)
+        self.code = code
+--- pkg/target.py
+from pkg.other import AppError
+class NotFound(AppError):
+    pass
+DEFAULT_ERROR = NotFound("x")
+=== s5/fp_lazy_annotations
+reports nothing
+--- pkg/other.py
+REG = []
+class Box:
+    def __class_getitem__(cls, item):
+        REG.append(item)
+        return cls
+--- pkg/target.py
+from pkg.other import Box
+def f(x: Box[int]) -> Box[int]:
+    return x
+Y: Box[int] = None
+=== s5/fp_namedtuple
+reports nothing
+--- pkg/other.py
+from typing import NamedTuple
+class P(NamedTuple):
+    x: int
+    y: int = 0
+--- pkg/target.py
+from pkg.other import P
+X = P(1)
+A, B = X
+=== s5/fp_strenum_subclass
+reports nothing
+--- pkg/other.py
+import enum
+class Base(enum.StrEnum):
+    pass
+--- pkg/target.py
+from pkg.other import Base
+class Mode(Base):
+    A = "a"
+=== s5/fp_super_init_object
+reports nothing
+--- pkg/other.py
+class C:
+    def __init__(self, a):
+        super().__init__()
+        self.a = a
+--- pkg/target.py
+from pkg.other import C
+X = C(1)
+=== s5/fp_super_init_object_ctl
+reports nothing
+--- pkg/other.py
+class C:
+    def __init__(self, a):
+        self.a = a
+--- pkg/target.py
+from pkg.other import C
+X = C(1)
+=== s5/fp_typing
+reports nothing
+--- pkg/other.py
+class C:
+    pass
+--- pkg/target.py
+from typing import TypeVar, Generic
+from pkg.other import C
+T = TypeVar("T", bound=C)
+class Box(Generic[T]):
+    pass
+B = Box[C]()
+=== s5/m_set_name_harmless_ctl
+reports nothing
+--- pkg/other.py
+class Field:
+    def __init__(self):
+        self.name = None
+--- pkg/target.py
+from pkg.other import Field
+class Model:
+    x = Field()
+=== fp/dc_defaults_from_other
+reports nothing
+--- pkg/other.py
+DEFAULT_HOST = "localhost"
+DEFAULT_PORT = 8080
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .other import DEFAULT_HOST, DEFAULT_PORT
+
+
+@dataclass
+class Server:
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+=== fp/dc_default_factory_list
+reports nothing
+--- pkg/other.py
+class Item:
+    pass
+--- pkg/target.py
+from dataclasses import dataclass, field
+
+from .other import Item
+
+
+@dataclass
+class Basket:
+    items: list[Item] = field(default_factory=list)
+    tags: dict[str, str] = field(default_factory=dict)
+=== fp/dc_default_factory_project
+reports nothing
+--- pkg/other.py
+def default_tags() -> list[str]:
+    return ["draft"]
+--- pkg/target.py
+from dataclasses import dataclass, field
+
+from .other import default_tags
+
+
+@dataclass
+class Doc:
+    tags: list[str] = field(default_factory=default_tags)
+=== fp/dc_frozen_slots
+reports nothing
+--- pkg/other.py
+class Unit:
+    pass
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .other import Unit
+
+
+@dataclass(frozen=True, slots=True)
+class Quantity:
+    value: float
+    unit: Unit
+=== fp/dc_inherit_other
+reports nothing
+--- pkg/base.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Parent:
+    name: str = ""
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .base import Parent
+
+
+@dataclass
+class Child(Parent):
+    extra: int = 0
+=== fp/dc_post_init_validate_own
+reports nothing
+--- pkg/other.py
+MAX_PORT = 65535
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .other import MAX_PORT
+
+
+@dataclass
+class Server:
+    port: int
+
+    def __post_init__(self) -> None:
+        if not 0 < self.port <= MAX_PORT:
+            raise ValueError(self.port)
+=== fp/dc_post_init_own_instantiated
+reports nothing
+--- pkg/other.py
+MAX_PORT = 65535
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .other import MAX_PORT
+
+
+@dataclass
+class Server:
+    port: int
+
+    def __post_init__(self) -> None:
+        if not 0 < self.port <= MAX_PORT:
+            raise ValueError(self.port)
+
+
+DEFAULT = Server(80)
+=== fp/dc_instantiate_other_plain
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Config:
+    host: str = "localhost"
+    port: int = 80
+--- pkg/target.py
+from .other import Config
+
+DEFAULT = Config()
+=== fp/dc_instantiate_other_factory
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Config:
+    name: str
+    plugins: list[str] = field(default_factory=list)
+--- pkg/target.py
+from .other import Config
+
+DEFAULT = Config(name="x")
+=== fp/dc_instantiate_other_post_init_normalize
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Config:
+    name: str
+
+    def __post_init__(self) -> None:
+        self.name = self.name.strip().lower()
+--- pkg/target.py
+from .other import Config
+
+DEFAULT = Config(name=" X ")
+=== fp/dc_frozen_post_init_object_setattr
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Key:
+    a: int
+    b: int
+    pair: tuple = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "pair", (self.a, self.b))
+--- pkg/target.py
+from .other import Key
+
+ROOT = Key(a=1, b=2)
+=== fp/dc_post_init_computed_sum
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Totals:
+    a: int
+    b: int
+    total: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.total = self.a + self.b
+--- pkg/target.py
+from .other import Totals
+
+ZERO = Totals(a=0, b=0)
+=== fp/dc_kw_only_order
+reports nothing
+--- pkg/other.py
+class Level:
+    pass
+--- pkg/target.py
+from dataclasses import dataclass
+
+from .other import Level
+
+
+@dataclass(order=True, kw_only=True)
+class Entry:
+    level: Level
+    text: str = ""
+=== fp/dc_replace_at_load
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Config:
+    debug: bool = False
+--- pkg/target.py
+import dataclasses
+
+from .other import Config
+
+BASE = Config()
+DEV = dataclasses.replace(BASE, debug=True)
+=== fp/dc_asdict_at_load
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Config:
+    debug: bool = False
+--- pkg/target.py
+import dataclasses
+
+from .other import Config
+
+DEFAULTS = dataclasses.asdict(Config())
+=== fp/dc_classvar_other_const
+reports nothing
+--- pkg/other.py
+LIMITS = {"cpu": 4}
+--- pkg/target.py
+from dataclasses import dataclass
+from typing import ClassVar
+
+from .other import LIMITS
+
+
+@dataclass
+class Quota:
+    LIMITS: ClassVar[dict[str, int]] = LIMITS
+    used: int = 0
+=== fp/dc_field_metadata
+reports nothing
+--- pkg/other.py
+HELP = "be loud"
+--- pkg/target.py
+from dataclasses import dataclass, field
+
+from .other import HELP
+
+
+@dataclass
+class Opts:
+    verbose: bool = field(default=False, metadata={"help": HELP})
+=== fp/dc_default_project_instance
+reports nothing
+--- pkg/other.py
+class Registry:
+    def __init__(self) -> None:
+        self.items = {}
+--- pkg/target.py
+from dataclasses import dataclass, field
+
+from .other import Registry
+
+
+@dataclass
+class App:
+    registry: Registry = field(default_factory=Registry)
+
+
+APP = App()
+=== fp/en_auto
+reports nothing
+--- pkg/other.py
+PREFIX = "x_"
+--- pkg/target.py
+from enum import Enum, auto
+
+from .other import PREFIX
+
+
+class State(Enum):
+    NEW = auto()
+    DONE = auto()
+
+
+LABEL = PREFIX + "state"
+=== fp/en_methods_property
+reports nothing
+--- pkg/other.py
+SUFFIX = "!"
+--- pkg/target.py
+from enum import Enum
+
+from .other import SUFFIX
+
+
+class Color(Enum):
+    RED = 1
+    BLUE = 2
+
+    @property
+    def label(self) -> str:
+        return self.name.lower() + SUFFIX
+
+    def is_warm(self) -> bool:
+        return self is Color.RED
+=== fp/en_strenum
+reports nothing
+--- pkg/other.py
+--- pkg/target.py
+from enum import StrEnum
+
+
+class Mode(StrEnum):
+    FAST = "fast"
+    SLOW = "slow"
+=== fp/en_other_member_const: DEFAULT = Color.RED
+=== fp/en_other_dict_keys: HEX = {Color.RED: "#f00", Color.BLUE: "#00f"}
+=== fp/en_other_iter_names: NAMES = tuple(c.name for c in Color)
+=== fp/en_other_value_lookup: DEFAULT = Color(1)
+=== fp/en_other_name_lookup: DEFAULT = Color["RED"]
+=== fp/en_len: COUNT = len(Color)
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+    BLUE = 2
+--- pkg/target.py
+from .other import Color
+
+$
+=== fp/en_flag_or
+reports nothing
+--- pkg/other.py
+from enum import Flag, auto
+
+
+class Perm(Flag):
+    READ = auto()
+    WRITE = auto()
+--- pkg/target.py
+from .other import Perm
+
+RW = Perm.READ | Perm.WRITE
+=== fp/en_strenum_ops
+reports nothing
+--- pkg/other.py
+from enum import StrEnum
+
+
+class Mode(StrEnum):
+    FAST = "fast"
+--- pkg/target.py
+from .other import Mode
+
+KEY = Mode.FAST + "_x"
+UPPER = Mode.FAST.upper()
+=== fp/en_member_in_set
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Level(Enum):
+    LOW = 1
+    HIGH = 2
+--- pkg/target.py
+from .other import Level
+
+ALLOWED = frozenset({Level.LOW, Level.HIGH})
+OK = Level.LOW in ALLOWED
+=== fp/en_planet_attrs
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Planet(Enum):
+    EARTH = (5.97e24, 6.37e6)
+
+    def __init__(self, mass: float, radius: float) -> None:
+        self.mass = mass
+        self.radius = radius
+--- pkg/target.py
+from .other import Planet
+
+EARTH_MASS = Planet.EARTH.mass
+=== fp/en_method_call_name_lower
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+
+    def label(self) -> str:
+        return self.name.lower()
+--- pkg/target.py
+from .other import Color
+
+LABEL = Color.RED.label()
+=== fp/en_members_by_value
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Level(Enum):
+    LOW = 1
+    HIGH = 2
+--- pkg/target.py
+from .other import Level
+
+BY_VALUE = {m.value: m for m in Level}
+=== fp/en_str_mixin_other_values
+reports nothing
+--- pkg/other.py
+DARK = "dark"
+LIGHT = "light"
+--- pkg/target.py
+from enum import Enum
+
+from .other import DARK, LIGHT
+
+
+class Shade(str, Enum):
+    DARK = DARK
+    LIGHT = LIGHT
+=== fp/en_intenum_compare
+reports nothing
+--- pkg/other.py
+from enum import IntEnum
+
+
+class Prio(IntEnum):
+    LOW = 1
+    HIGH = 2
+--- pkg/target.py
+from .other import Prio
+
+HIGHER = Prio.HIGH > Prio.LOW
+=== fp/en_missing_hook
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Color(Enum):
+    RED = "red"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "Color | None":
+        return None
+--- pkg/target.py
+from .other import Color
+
+DEFAULT = Color("red")
+=== fp/en_member_value_attr
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+--- pkg/target.py
+from .other import Color
+
+RED_VALUE = Color.RED.value
+RED_NAME = Color.RED.name
+=== fp/ty_namedtuple_instance: ORIGIN = Point(0, 0)
+=== fp/ty_namedtuple_replace: UNIT_X = Point(0, 0)._replace(x=1)
+reports nothing
+--- pkg/other.py
+from typing import NamedTuple
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+--- pkg/target.py
+from .other import Point
+
+$
+=== fp/ty_typeddict_call: DEFAULT = Cfg(a=1)
+=== fp/ty_optional_typeddict: MaybeCfg = Cfg | None
+reports nothing
+--- pkg/other.py
+from typing import TypedDict
+
+
+class Cfg(TypedDict):
+    a: int
+--- pkg/target.py
+from .other import Cfg
+
+$
+=== fp/ty_typeddict_subclass
+reports nothing
+--- pkg/other.py
+from typing import TypedDict
+
+
+class Cfg(TypedDict):
+    a: int
+--- pkg/target.py
+from .other import Cfg
+
+
+class Ext(Cfg, total=False):
+    b: int
+=== fp/ty_protocol_subclass
+reports nothing
+--- pkg/other.py
+from typing import Protocol
+
+
+class Closer(Protocol):
+    def close(self) -> None: ...
+--- pkg/target.py
+from .other import Closer
+
+
+class File(Closer):
+    def close(self) -> None:
+        return None
+=== fp/ty_protocol_isinstance
+reports nothing
+--- pkg/other.py
+from typing import Protocol, runtime_checkable
+
+
+@runtime_checkable
+class Closer(Protocol):
+    def close(self) -> None: ...
+--- pkg/target.py
+from .other import Closer
+
+OBJECT_CLOSES = isinstance(object(), Closer)
+=== fp/ty_abc_subclass
+reports nothing
+--- pkg/other.py
+from abc import ABC, abstractmethod
+
+
+class Store(ABC):
+    @abstractmethod
+    def get(self, key: str) -> bytes: ...
+--- pkg/target.py
+from .other import Store
+
+
+class MemoryStore(Store):
+    def get(self, key: str) -> bytes:
+        return b""
+=== fp/ty_generic_subscript
+reports nothing
+--- pkg/other.py
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class Box(Generic[T]):
+    pass
+--- pkg/target.py
+from .other import Box
+
+IntBox = Box[int]
+=== fp/ty_generic_subclass
+reports nothing
+--- pkg/other.py
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class Box(Generic[T]):
+    pass
+--- pkg/target.py
+from .other import Box
+
+
+class IntBox(Box[int]):
+    pass
+=== fp/ty_typevar_bound
+reports nothing
+--- pkg/other.py
+class Base:
+    pass
+--- pkg/target.py
+from typing import TypeVar
+
+from .other import Base
+
+B = TypeVar("B", bound=Base)
+=== fp/ty_paramspec_decorator_defined
+reports nothing
+--- pkg/other.py
+class Event:
+    pass
+--- pkg/target.py
+import functools
+from collections.abc import Callable
+from typing import ParamSpec, TypeVar
+
+from .other import Event
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+def traced(func: Callable[P, R]) -> Callable[P, R]:
+    @functools.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+@traced
+def handle(event: Event) -> None:
+    return None
+=== fp/ty_annotated_meta_instance
+reports nothing
+--- pkg/other.py
+class Range:
+    def __init__(self, low: int, high: int) -> None:
+        self.low = low
+        self.high = high
+--- pkg/target.py
+from typing import Annotated
+
+from .other import Range
+
+Port = Annotated[int, Range(1, 65535)]
+=== fp/ty_newtype
+reports nothing
+--- pkg/other.py
+class Base:
+    pass
+--- pkg/target.py
+from typing import NewType
+
+from .other import Base
+
+UserId = NewType("UserId", int)
+Derived = NewType("Derived", Base)
+=== fp/ty_type_alias_stmt
+reports nothing
+--- pkg/other.py
+class Event:
+    pass
+--- pkg/target.py
+from collections.abc import Callable
+
+from .other import Event
+
+type Handler = Callable[[Event], None]
+=== fp/ty_overload
+reports nothing
+--- pkg/other.py
+class Node:
+    pass
+--- pkg/target.py
+from typing import overload
+
+from .other import Node
+
+
+@overload
+def get(key: int) -> Node: ...
+@overload
+def get(key: str) -> Node | None: ...
+def get(key: int | str) -> Node | None:
+    return None
+=== fp/ty_future_annotations
+reports nothing
+--- pkg/other.py
+class Node:
+    pass
+--- pkg/target.py
+from __future__ import annotations
+
+from .other import Node
+
+
+def first(nodes: list[Node]) -> Node | None:
+    return None
+
+
+class Tree:
+    root: Node
+=== fp/ty_string_annotations
+reports nothing
+--- pkg/other.py
+class Node:
+    pass
+--- pkg/target.py
+from . import other
+
+
+def walk(node: "other.Node") -> "list[other.Node]":
+    return []
+=== fp/ty_type_checking_import
+reports nothing
+--- pkg/heavy.py
+import atexit
+
+atexit.register(print)
+
+
+class Heavy:
+    pass
+--- pkg/target.py
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .heavy import Heavy
+
+
+def use(h: "Heavy") -> None:
+    return None
+=== fp/ty_final_decorator
+reports nothing
+--- pkg/other.py
+class Base:
+    pass
+--- pkg/target.py
+from typing import final
+
+from .other import Base
+
+
+@final
+class Leaf(Base):
+    @final
+    def run(self) -> None:
+        return None
+=== fp/ty_pep695_generic_subclass
+reports nothing
+--- pkg/other.py
+class Base:
+    pass
+--- pkg/target.py
+from .other import Base
+
+
+class Stack[T](Base):
+    def push(self, item: T) -> None:
+        return None
+=== fp/ty_union_with_class
+reports nothing
+--- pkg/other.py
+class Money:
+    pass
+--- pkg/target.py
+from .other import Money
+
+Number = int | Money
+=== fp/ty_literal_from_other
+reports nothing
+--- pkg/other.py
+from typing import Literal
+
+Mode = Literal["r", "w"]
+--- pkg/target.py
+from typing import Literal, get_args
+
+from .other import Mode
+
+MODES = get_args(Mode)
+=== fp/sc_plain
+reports nothing
+--- pkg/base.py
+class Base:
+    kind = "base"
+
+    def run(self) -> None:
+        return None
+--- pkg/target.py
+from .base import Base
+
+
+class Child(Base):
+    kind = "child"
+=== fp/sc_exception
+reports nothing
+--- pkg/errors.py
+class AppError(Exception):
+    pass
+--- pkg/target.py
+from .errors import AppError
+
+
+class ConfigError(AppError):
+    pass
+=== fp/sc_exception_multi
+reports nothing
+--- pkg/errors.py
+class AppError(Exception):
+    def __init__(self, msg: str, code: int = 0) -> None:
+        super().__init__(msg)
+        self.code = code
+--- pkg/target.py
+from .errors import AppError
+
+
+class NotFound(AppError, LookupError):
+    pass
+
+
+class BadValue(AppError, ValueError):
+    pass
+=== fp/sc_abc_concrete
+reports nothing
+--- pkg/base.py
+from abc import ABC, abstractmethod
+
+
+class Plugin(ABC):
+    name: str = ""
+
+    @abstractmethod
+    def handle(self, text: str) -> str: ...
+
+    def describe(self) -> str:
+        return self.name
+--- pkg/target.py
+from .base import Plugin
+
+
+class Echo(Plugin):
+    name = "echo"
+
+    def handle(self, text: str) -> str:
+        return text
+=== fp/sc_mixins
+reports nothing
+--- pkg/base.py
+class Base:
+    pass
+--- pkg/other.py
+class ReprMixin:
+    def __repr__(self) -> str:
+        return type(self).__name__
+--- pkg/target.py
+from .base import Base
+from .other import ReprMixin
+
+
+class C(ReprMixin, Base):
+    pass
+=== fp/sc_class_attrs_from_other
+reports nothing
+--- pkg/base.py
+class Base:
+    timeout = 10.0
+--- pkg/other.py
+TIMEOUT = 5.0
+--- pkg/target.py
+from .base import Base
+from .other import TIMEOUT
+
+
+class Fast(Base):
+    timeout = TIMEOUT / 2
+=== fp/sc_metaclass_other
+reports nothing
+--- pkg/base.py
+class Meta(type):
+    pass
+
+
+class Base(metaclass=Meta):
+    pass
+--- pkg/target.py
+from .base import Base
+
+
+class Child(Base):
+    pass
+=== fp/sc_super_init_instance
+reports nothing
+--- pkg/base.py
+class Base:
+    def __init__(self, name: str) -> None:
+        self.name = name
+--- pkg/target.py
+from .base import Base
+
+
+class Child(Base):
+    def __init__(self) -> None:
+        super().__init__(name="child")
+        self.extra = 1
+
+
+DEFAULT = Child()
+=== fp/sc_override_classmethod
+reports nothing
+--- pkg/base.py
+class Base:
+    @classmethod
+    def create(cls) -> "Base":
+        return cls()
+--- pkg/target.py
+from .base import Base
+
+
+class Child(Base):
+    @classmethod
+    def create(cls) -> "Child":
+        return cls()
+=== fp/sc_exception_with_init_subclass_of_builtin
+reports nothing
+--- pkg/errors.py
+class AppError(Exception):
+    code = 500
+
+    def __str__(self) -> str:
+        return f"[{self.code}] {self.args}"
+--- pkg/target.py
+from .errors import AppError
+
+
+class Timeout(AppError):
+    code = 504
+=== fp/sc_generic_base_with_methods
+reports nothing
+--- pkg/base.py
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class Repo(Generic[T]):
+    table = ""
+
+    def get(self, key: int) -> T | None:
+        return None
+--- pkg/models.py
+class User:
+    pass
+--- pkg/target.py
+from .base import Repo
+from .models import User
+
+
+class UserRepo(Repo[User]):
+    table = "users"
+=== fp/in_plain_init
+reports nothing
+--- pkg/other.py
+class Cfg:
+    def __init__(self, a: int, b: int) -> None:
+        self.a = a
+        self.b = b
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg(1, 2)
+=== fp/in_init_kw_defaults
+reports nothing
+--- pkg/other.py
+class Client:
+    def __init__(self, base_url="http://x", timeout=10, retries=0):
+        self.base_url = base_url
+        self.timeout = timeout
+        self.retries = retries
+--- pkg/target.py
+from .other import Client
+
+CLIENT = Client(timeout=5)
+=== fp/in_init_list_copy
+reports nothing
+--- pkg/other.py
+class Bag:
+    def __init__(self, items) -> None:
+        self.items = list(items)
+--- pkg/target.py
+from .other import Bag
+
+EMPTY = Bag(())
+=== fp/in_init_tuple_copy_annotated
+reports nothing
+--- pkg/other.py
+class Bag:
+    def __init__(self, items: tuple[str, ...]) -> None:
+        self.items = tuple(items)
+--- pkg/target.py
+from .other import Bag
+
+EMPTY = Bag(("a",))
+=== fp/in_slots_class
+reports nothing
+--- pkg/other.py
+class Pair:
+    __slots__ = ("a", "b")
+
+    def __init__(self, a: int, b: int) -> None:
+        self.a = a
+        self.b = b
+--- pkg/target.py
+from .other import Pair
+
+ORIGIN = Pair(0, 0)
+=== fp/in_attr_read
+reports nothing
+--- pkg/other.py
+class Cfg:
+    def __init__(self) -> None:
+        self.timeout = 30
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg()
+TIMEOUT = DEFAULT.timeout
+=== fp/in_property_read
+reports nothing
+--- pkg/other.py
+class Box:
+    def __init__(self, x: int) -> None:
+        self._x = x
+
+    @property
+    def double(self) -> int:
+        return self._x * 2
+--- pkg/target.py
+from .other import Box
+
+BOX = Box(2)
+DOUBLE = BOX.double
+=== fp/in_classmethod_factory
+reports nothing
+--- pkg/other.py
+class Cfg:
+    def __init__(self, timeout: int) -> None:
+        self.timeout = timeout
+
+    @classmethod
+    def default(cls) -> "Cfg":
+        return cls(timeout=30)
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg.default()
+=== fp/in_classmethod_from_dict
+reports nothing
+--- pkg/other.py
+class Cfg:
+    def __init__(self, timeout: int) -> None:
+        self.timeout = timeout
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(**data)
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg.from_dict({"timeout": 3})
+=== fp/in_exception_instance
+reports nothing
+--- pkg/errors.py
+class AppError(Exception):
+    def __init__(self, msg: str, code: int = 0) -> None:
+        super().__init__(msg)
+        self.code = code
+--- pkg/target.py
+from .errors import AppError
+
+SENTINEL_ERROR = AppError("x", code=1)
+=== fp/in_repr_fstring
+reports nothing
+--- pkg/other.py
+class Point:
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+    def __repr__(self) -> str:
+        return f"Point({self.x}, {self.y})"
+--- pkg/target.py
+from .other import Point
+
+TEXT = str(Point(1, 2))
+=== fp/in_sentinel_object
+reports nothing
+--- pkg/other.py
+class Sentinel:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __repr__(self) -> str:
+        return self.name
+--- pkg/target.py
+from .other import Sentinel
+
+_MISSING = Sentinel("MISSING")
+=== fp/in_method_returns_new_dict
+reports nothing
+--- pkg/other.py
+class Cfg:
+    def __init__(self, timeout: int) -> None:
+        self.timeout = timeout
+
+    def as_dict(self) -> dict:
+        return {"timeout": self.timeout}
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg(3)
+AS_DICT = DEFAULT.as_dict()
+=== fp/in_dataclass_eq_compare
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass
+
+
+@dataclass
+class Cfg:
+    a: int = 1
+--- pkg/target.py
+from .other import Cfg
+
+SAME = Cfg() == Cfg()
+=== fp/tp_pydantic_own_model
+reports nothing
+--- pkg/other.py
+DEFAULT_PORT = 80
+--- pkg/target.py
+from pydantic import BaseModel, Field
+
+from .other import DEFAULT_PORT
+
+
+class Settings(BaseModel):
+    port: int = Field(default=DEFAULT_PORT)
+=== fp/tp_pydantic_base_in_other
+reports nothing
+--- pkg/base.py
+from pydantic import BaseModel, ConfigDict
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(frozen=True)
+--- pkg/target.py
+from .base import Model
+
+
+class User(Model):
+    name: str = ""
+=== fp/tp_attrs_define
+reports nothing
+--- pkg/other.py
+class Unit:
+    pass
+--- pkg/target.py
+import attrs
+
+from .other import Unit
+
+
+@attrs.define
+class Q:
+    unit: Unit
+    value: float = 0.0
+=== fp/tp_pydantic_validators
+reports nothing
+--- pkg/other.py
+def normalize(s: str) -> str:
+    return s.strip()
+--- pkg/target.py
+from pydantic import BaseModel, field_validator
+
+from .other import normalize
+
+
+class M(BaseModel):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def _norm(cls, v: str) -> str:
+        return normalize(v)
+=== fp/tp_declarative_base
+reports nothing
+--- pkg/db.py
+from sqlalchemy.orm import declarative_base
+
+Base = declarative_base()
+--- pkg/target.py
+from .db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+=== fp/tp_attrs_instance
+reports nothing
+--- pkg/other.py
+import attrs
+
+
+@attrs.define
+class Cfg:
+    debug: bool = False
+--- pkg/target.py
+from .other import Cfg
+
+DEFAULT = Cfg()
+=== fp/tp_typing_extensions_fallback
+reports nothing
+--- pkg/other.py
+class Base:
+    pass
+--- pkg/target.py
+try:
+    from typing import Self
+except ImportError:
+    from typing_extensions import Self
+
+from .other import Base
+
+
+class Node(Base):
+    def copy(self) -> Self:
+        return self
+=== fp/tp_click_command
+reports nothing
+--- pkg/other.py
+def run(n: int) -> None:
+    return None
+--- pkg/target.py
+import click
+
+from .other import run
+
+
+@click.command()
+@click.option("--n", default=1)
+def main(n: int) -> None:
+    run(n)
+=== gap/stub_names_of_a_module_imported_eagerly
+reports nothing
+--- main.py
+import pkg.target
+--- pkg/native.py
+VALUE = 1
+--- pkg/target.py
+lazy import pkg.native  # noqa: F401
+--- pkg/target.pyi
+def find_root() -> str: ...
+
+class NotFound(Exception): ...
+
+=== gap/kinds_names_only_in_stub_n1
+reports nothing
+--- pkg/native.py
+VALUE = 1
+--- pkg/target.py
+import pkg.native
+
+
+def find_root():
+    return pkg.native.VALUE
+--- pkg/target.pyi
+def find_root() -> str: ...
+
+class NotFound(Exception): ...
+
+=== gap/getattr_of_a_computed_name_on_an_own_class
+reports nothing
+--- pkg/target.py
+class Holder:
+    value = 1
+
+
+name = "value"
+VALUE = getattr(Holder, name)
+
+=== gap/kinds_prohibited_call_n1
+reports nothing
+--- pkg/target.py
+class Holder:
+    value = 1
+
+
+VALUE = getattr(Holder, "value")
+print("loaded")
+
+=== gap/subclasses_walked_only_in_a_function
+reports nothing
+--- main.py
+lazy import pkg.plugin
+--- pkg/base.py
+class Base:
+    pass
+
+
+def registered():
+    return {cls.__name__: cls for cls in Base.__subclasses__()}
+--- pkg/plugin.py
+from pkg.base import Base
+
+
+class Plugin(Base):
+    pass
+
+=== gap/kinds_subclasses_access_n1
+reports nothing
+--- pkg/target.py
+class Base:
+    pass
+
+
+WALK = Base.__subclasses__
+
+=== gap/kinds_unknown_effects_n1
+reports nothing
+--- pkg/native.pyi
+class Engine:
+    def __init__(self) -> None: ...
+--- pkg/target.py
+from pkg.native import Engine
+
+ENGINE = Engine()
+
+=== gap/imported_class_method_returning_a_literal
+reports nothing
+--- pkg/helper.py
+class Widget:
+    def render(self):
+        return "ok"
+--- pkg/target.py
+from pkg.helper import Widget
+
+widget = Widget()
+widget.render()
+
+=== gap/samples_class_subscript_runs_instance_getitem
+reports nothing
+--- pkg/helper.py
+from collections.abc import Mapping
+from typing import Any, Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class Connection(Mapping[str, Any], Generic[T]):
+    def __init__(self, scope):
+        self.scope = scope
+
+    def __getitem__(self, key):
+        return self.scope[key]
+
+    def __iter__(self):
+        return iter(self.scope)
+
+    def __len__(self):
+        return len(self.scope)
+--- pkg/target.py
+from typing import TypeVar
+
+from pkg.helper import Connection
+
+T = TypeVar("T")
+
+
+class WebSocket(Connection[T]):
+    pass
+
+=== gap/leak_e_enum_init_subclass_hook
+reports nothing
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def __reduce_ex__(self, proto):
+        LOG.append("reduce")
+        return (Color, (1,))
+--- pkg/target.py
+import copy
+from pkg.other import Color
+Color.RED.__deepcopy__({})
+
+=== gap/leak_e_enum_repr_value_repr
+reports nothing
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def _value_repr_(value):
+        LOG.append("value_repr")
+        return "1"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.__repr__()
+
+=== gap/leak_l_startswith_tuple_strsub
+reports nothing
+--- pkg/other.py
+LOG = []
+NAME = "abc"
+class S(str):
+    def __eq__(self, o):
+        LOG.append("eq")
+        return False
+    __hash__ = str.__hash__
+E = S("a")
+--- pkg/target.py
+from pkg.other import NAME, E
+NAME.startswith((E,))
+
+=== gap/leak_t_contextvar_default
+reports nothing
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+import contextvars
+from pkg.other import E
+contextvars.ContextVar("v", default=E)
+
+=== gap/leak_tf_contextvar_default
+reports nothing
+--- pkg/helper.py
+import contextvars
+from pkg.other import E
+def run():
+    contextvars.ContextVar("v", default=E)
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_union_meta_ror_right
+reports nothing
+--- pkg/other.py
+import typing
+LOG = []
+class Meta(type):
+    def __ror__(cls, other):
+        LOG.append("ror")
+        return typing.Union[other, cls]
+class Box(metaclass=Meta):
+    pass
+B = Box()
+--- pkg/target.py
+from pkg.other import B
+Alias = None | B
+
+=== gap/noise2_class_in_type_expression
+reports nothing
+--- pkg/response.py
+from collections.abc import Mapping
+
+
+class Response(Mapping[str, str]):
+    def __getitem__(self, key: str) -> str:
+        return key
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+--- pkg/target.py
+from collections.abc import Awaitable, Callable
+from typing import TypeAlias
+
+from pkg.response import Response
+
+Handler: TypeAlias = Callable[[str], Awaitable[Response]]
+Option: TypeAlias = Response | int
+
+=== gap/noise2_metaclass_call_only
+reports nothing
+--- pkg/meta.py
+from abc import ABCMeta
+
+
+class CachedMeta(ABCMeta):
+    def __call__(cls, *args, **kwargs):
+        return super().__call__(*args, **kwargs)
+--- pkg/target.py
+from pkg.meta import CachedMeta
+
+
+class Lock(metaclass=CachedMeta):
+    pass
+
+=== gap/noise2_outside_base_instance
+reports nothing
+--- pkg/rfc.py
+from collections import UserList
+from fractions import Fraction
+
+
+class AlgoId(UserList):
+    pass
+
+
+def make_key(*components: int) -> Fraction:
+    return Fraction(sum(components))
+--- pkg/target.py
+from pkg.rfc import AlgoId, make_key
+
+DEFAULT = AlgoId()
+NAMES = {make_key(1, 2): "name"}
+
+=== gap/holes_p_contextlib_suppress_enter
+reports nothing
+--- pkg/other.py
+LOG = []
+class Err(Exception):
+    pass
+--- pkg/target.py
+import contextlib
+from pkg.other import Err
+with contextlib.suppress(Err):
+    pass
+
+=== gap/holes_p_unlisted_stdlib_project_class_arg
+reports nothing
+--- pkg/other.py
+LOG = []
+class Plain:
+    pass
+--- pkg/target.py
+import copy
+from pkg.other import Plain
+X = copy.copy(Plain)

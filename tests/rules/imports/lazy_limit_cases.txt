@@ -1,0 +1,551 @@
+=== gap/leak_a_float_param_intsub
+reports nothing
+--- pkg/helper.py
+def double(x: float):
+    return x * 2
+--- pkg/other.py
+LOG = []
+class F(float):
+    def __mul__(self, other):
+        LOG.append("mul")
+        return float(self) * other
+E = F(2.0)
+--- pkg/target.py
+from pkg.helper import double
+from pkg.other import E
+double(E)
+
+=== gap/leak_a_int_param_intenum_add
+reports nothing
+--- pkg/helper.py
+def inc(n: int):
+    return n + 1
+--- pkg/other.py
+import enum
+LOG = []
+class Num(enum.IntEnum):
+    ONE = 1
+    def __add__(self, other):
+        LOG.append("add")
+        return int(self) + other
+--- pkg/target.py
+from pkg.helper import inc
+from pkg.other import Num
+inc(Num.ONE)
+
+=== gap/leak_a_return_annotation_in_function
+reports nothing
+--- pkg/helper.py
+from pkg.other import E
+def get() -> str:
+    return E
+def run():
+    return get().upper()
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_a_return_annotation_str
+reports nothing
+--- pkg/helper.py
+from pkg.other import E
+def get() -> str:
+    return E
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import get
+get().upper()
+
+=== gap/leak_a_str_param_format_strsub
+reports nothing
+--- pkg/helper.py
+def show(text: str):
+    return f"<{text}>"
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __format__(self, spec):
+        LOG.append("format")
+        return "s"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import show
+from pkg.other import E
+show(E)
+
+=== gap/leak_a_str_param_fresh_strsub
+reports nothing
+--- pkg/helper.py
+def show(text: str):
+    return text.upper()
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+--- pkg/target.py
+from pkg.helper import show
+from pkg.other import S
+show(S("a"))
+
+=== gap/leak_a_str_param_hash_strsub
+reports nothing
+--- pkg/helper.py
+def show(text: str):
+    return {text}
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = S("a")
+--- pkg/target.py
+from pkg.helper import show
+from pkg.other import E
+show(E)
+
+=== gap/leak_a_str_param_passed_through
+reports nothing
+--- pkg/helper.py
+def inner(text: str):
+    return text.upper()
+def outer(value):
+    return inner(value)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import outer
+from pkg.other import E
+outer(E)
+
+=== gap/leak_a_str_param_strsub
+reports nothing
+--- pkg/helper.py
+def show(text: str):
+    return text.upper()
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import show
+from pkg.other import E
+show(E)
+
+=== gap/leak_a_tuple_param_namedtuple_iter
+reports nothing
+--- pkg/helper.py
+def total(values: tuple[int, ...]):
+    return sum(values)
+--- pkg/other.py
+import typing
+LOG = []
+class Pt(typing.NamedTuple):
+    x: int
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((self[0],))
+P = Pt(1)
+--- pkg/target.py
+from pkg.helper import total
+from pkg.other import P
+total(P)
+
+=== gap/leak_c_unlisted_stdlib_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def startswith(self, *a):
+        LOG.append("startswith")
+        return str.startswith(self, *a)
+E = S("x")
+--- pkg/target.py
+import posixpath
+from pkg.other import E
+posixpath.ismount(E)
+
+=== gap/leak_lf_format_param_annotated_strsub
+reports nothing
+--- pkg/helper.py
+FMT = "<{}>"
+def run(value: str):
+    return FMT.format(value)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __format__(self, spec):
+        LOG.append("format")
+        return "s"
+E = S("a")
+--- pkg/target.py
+from pkg.helper import run
+from pkg.other import E
+run(E)
+
+=== gap/leak_t_paramspec_bound_eq
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Q:
+    def __eq__(self, other):
+        LOG.append("eq")
+        return False
+    __hash__ = object.__hash__
+E = Q()
+--- pkg/target.py
+import typing
+from pkg.other import E
+typing.ParamSpec("P", bound=E)
+
+=== gap/leak_t_random_seed_intsub
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class I(int):
+    def __abs__(self):
+        LOG.append("abs")
+        return int(self)
+E = I(3)
+--- pkg/target.py
+import random
+from pkg.other import E
+random.Random(E)
+
+=== gap/leak_t_sentinel_repr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = S("x")
+--- pkg/target.py
+import typing_extensions
+from pkg.other import E
+typing_extensions.Sentinel(E)
+
+=== gap/leak_tf_l_startswith_tuple_strsub
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import NAME, E
+def run():
+    NAME.startswith((E,))
+--- pkg/other.py
+LOG = []
+NAME = "abc"
+class S(str):
+    def __eq__(self, o):
+        LOG.append("eq")
+        return False
+    __hash__ = str.__hash__
+E = S("a")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_paramspec_bound_eq
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import typing
+from pkg.other import E
+def run():
+    typing.ParamSpec("P", bound=E)
+--- pkg/other.py
+LOG = []
+class Q:
+    def __eq__(self, other):
+        LOG.append("eq")
+        return False
+    __hash__ = object.__hash__
+E = Q()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_random_seed_intsub
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import random
+from pkg.other import E
+def run():
+    random.Random(E)
+--- pkg/other.py
+LOG = []
+class I(int):
+    def __abs__(self):
+        LOG.append("abs")
+        return int(self)
+E = I(3)
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_sentinel_repr
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import typing_extensions
+from pkg.other import E
+def run():
+    typing_extensions.Sentinel(E)
+--- pkg/other.py
+LOG = []
+class S(str):
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = S("x")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_class_annotations_nonpostponed
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+class C:
+    x: make()
+--- pkg/target.py
+from pkg.other import C
+C.__annotations__
+
+=== gap/leak_y_class_annotations_postponed_meta
+reports nothing
+--- pkg/other.py
+from __future__ import annotations
+LOG = []
+class Meta(type):
+    @property
+    def __annotations__(cls):
+        LOG.append("annotations")
+        return {}
+class C(metaclass=Meta):
+    x: int
+--- pkg/target.py
+from pkg.other import C
+C.__annotations__
+
+=== gap/leak_y_none_class_attr_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+E = F()
+--- pkg/target.py
+from pkg.other import E
+None.__class__.__eq__(None, E)
+
+=== gap/leak_y_typealias_value_read
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+--- pkg/target.py
+from pkg.other import make
+type Alias = make()
+Alias.__value__
+
+=== gap/leak_y_typealias_value_read_other
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+type Alias = make()
+--- pkg/target.py
+from pkg.other import Alias
+Alias.__value__
+
+=== gap/holes_k_annotationlib_get
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+class C:
+    x: make()
+--- pkg/target.py
+import annotationlib
+from pkg.other import C
+annotationlib.get_annotations(C)
+
+=== gap/holes_k_dataclass_annotation_eval
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+--- pkg/target.py
+import dataclasses
+from pkg.other import make
+@dataclasses.dataclass
+class D:
+    x: make()
+
+=== gap/holes_k_function_annotations
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+def f(x: make()):
+    pass
+--- pkg/target.py
+from pkg.other import f
+f.__annotations__
+
+=== gap/holes_k_get_type_hints
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+class C:
+    x: make()
+--- pkg/target.py
+import typing
+from pkg.other import C
+typing.get_type_hints(C)
+
+=== gap/holes_k_inspect_signature_annotations
+reports nothing
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+def f(x: make()):
+    pass
+--- pkg/target.py
+import inspect
+from pkg.other import f
+inspect.signature(f)
+
+=== gap/holes_k_lazy_name_in_helper_called
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/helper.py
+lazy from pkg.effectful import X
+def run():
+    return X
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/holes_k_lazy_name_reexport_read
+reports SMP318:imported-module-assignment,SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/helper.py
+lazy from pkg.effectful import X
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg import helper
+Y = helper.X
+
+=== gap/holes_k_rebound_import_as_name
+reports SMP319:unknown-function-call
+--- pkg/evil.py
+from pkg.other import Evil
+INST = Evil()
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+from pkg.evil import INST as NAME
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_m_classvar_annotations_read
+reports nothing
+--- pkg/other.py
+LOG = []
+class Marker:
+    def __init__(self):
+        LOG.append("marker")
+class C:
+    x: "Marker"
+    y: Marker()
+--- pkg/target.py
+from pkg.other import C
+X = C.__annotations__
+
+=== gap/holes_m_dataclass_annotated_marker
+reports nothing
+--- pkg/other.py
+LOG = []
+class Marker:
+    def __init__(self, v):
+        LOG.append("marker")
+--- pkg/target.py
+import dataclasses
+from typing import Annotated
+from pkg.other import Marker
+@dataclasses.dataclass
+class D:
+    x: Annotated[int, Marker(1)] = 0
+
+=== gap/holes_p_textwrap_dedent_strsub
+reports SMP319:unsafe-method-call,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def expandtabs(self, *a):
+        LOG.append("expandtabs")
+        return str(self)
+    def splitlines(self, *a):
+        LOG.append("splitlines")
+        return str.splitlines(self, *a)
+E = S("  a")
+--- pkg/target.py
+import textwrap
+from pkg.other import E
+X = textwrap.dedent(E)

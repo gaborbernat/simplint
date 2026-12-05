@@ -186,6 +186,9 @@ def main() -> None:
   import json.tool
   ```
 
+- **An import [`side-effect-lazy-import`](SMP318.html) or [`order-dependent-lazy-import`](SMP320.html) would report**,
+  selected or not: listing it would move its load effects, or the load the module's code depends on, to the first use.
+
 - **Modules Python loads at startup**, such as `os`, `sys` and `abc`: they have loaded before the module runs, so a lazy
   import of them saves nothing. So does `import pkg` of a package that holds the file, while `from pkg import name` can
   still load a submodule on first use and is reported.
@@ -205,8 +208,8 @@ One unsafe fix adds all the missing modules. It preserves an existing sort order
 unsorted. A new list goes above the first ordinary import, after the docstring and future imports. An unparenthesized
 tuple or a comment that cannot stay with its entry prevents the rewrite.
 
-Review what each module does at import time. On Python 3.15, an import that registers a handler may now register it
-later or never.
+Review what each module does at import time. On Python 3.15 and later, an import that registers a handler may register
+it later or never.
 
 ## Other tools
 
@@ -214,7 +217,4 @@ later or never.
   third-party or local modules as `LZY102`.
 - Ruff's [TID254](https://docs.astral.sh/ruff/rules/lazy-import-mismatch/) enforces configured `require-lazy` and
   `ban-lazy` policies. [Issue #29175](https://github.com/astral-sh/ruff/issues/29175) requests a fix that writes
-  `__lazy_modules__` when targeting older versions.
-- [Lifeguard](https://github.com/meta/Lifeguard) analyzes import-time effects across modules. Its JSON output identifies
-  modules eligible for lazy loading and constraints on how to load them. That output can drive a
-  [`sys.set_lazy_imports_filter()`](https://docs.python.org/3.15/library/sys.html#sys.set_lazy_imports_filter) callback.
+  `__lazy_modules__` when targeting older versions. This rule never lists a module `ban-lazy` names.

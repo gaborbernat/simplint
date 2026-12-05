@@ -74,7 +74,7 @@ pub(crate) fn discover<'a>(files: &[PathBuf], configuration: &'a Resolved) -> Re
     Ok(Discovered { python: distinct(python), unlinted, resolver, missing })
 }
 
-fn project_files<'a>(
+pub(super) fn project_files<'a>(
     files: &[PathBuf],
     configuration: &'a Resolved,
 ) -> Result<(Vec<Result<ResolvedFile, WalkError>>, Resolver<'a>)> {
@@ -201,16 +201,16 @@ fn identity(path: &Path) -> Option<PathBuf> {
 }
 
 // A stdin filename can name a stub or a file that does not yet exist. Ruff returns a missing-path entry for the
-// latter. Both qualify unless the file filters exclude them.
-pub(super) fn lints_stdin(path: &Path, configuration: &Resolved) -> Result<bool> {
+// latter. Both qualify unless the file filters exclude them, and come back with the Ruff settings of the project.
+pub(super) fn stdin_resolver<'a>(path: &Path, configuration: &'a Resolved) -> Result<Option<Resolver<'a>>> {
     if is_other_language(path.extension().and_then(|extension| extension.to_str())) {
-        return Ok(false);
+        return Ok(None);
     }
     let (found, resolver) = project_files(&[path.to_path_buf()], configuration)?;
     let settings = resolver.resolve(path);
     let excluded = settings.file_resolver.force_exclude
         && match_exclusion(path, path.file_name().unwrap_or_default(), &settings.linter.exclude);
-    Ok(!found.is_empty() && !excluded)
+    Ok((!found.is_empty() && !excluded).then_some(resolver))
 }
 
 // Ruff quotes the text of an `extend`ed file it cannot load. The repository may point `extend` anywhere, so such a file

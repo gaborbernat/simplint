@@ -1,5 +1,4 @@
-use ruff_python_ast::helpers::{any_over_expr, extract_handled_exceptions};
-use ruff_python_ast::name::UnqualifiedName;
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{self as ast, Expr, Stmt};
 use ruff_text_size::{Ranged, TextRange};
@@ -7,7 +6,7 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::rules::imports::stdlib::ships_on_some_version;
-use crate::syntax::{is_type_checking_name, top_level};
+use crate::syntax::{handles_import_error, is_type_checking_name, top_level};
 
 pub fn undeclared_dependency(checker: &Checker) {
     let settings = &checker.settings.project;
@@ -77,20 +76,6 @@ impl<'a> Visitor<'a> for Imports<'a> {
             _ => visitor::walk_stmt(self, stmt),
         }
     }
-}
-
-fn handles_import_error(handlers: &[ast::ExceptHandler]) -> bool {
-    handlers.iter().any(|handler| {
-        let ast::ExceptHandler::ExceptHandler(handler) = handler;
-        handler.type_.is_none()
-    }) || extract_handled_exceptions(handlers).into_iter().any(|name| {
-        UnqualifiedName::from_expr(name).is_some_and(|name| {
-            matches!(
-                name.segments().last(),
-                Some(&("ImportError" | "ModuleNotFoundError" | "Exception" | "BaseException"))
-            )
-        })
-    })
 }
 
 fn is_environment(expr: &Expr) -> bool {

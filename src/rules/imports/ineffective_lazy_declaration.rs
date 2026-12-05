@@ -26,8 +26,8 @@ pub fn ineffective_lazy_declaration(checker: &Checker) {
             .filter(|entry| !entry.written_relative)
             .map(|entry| entry.module.clone().resolve(module_path))
             .collect();
-        list_entries(checker, &list, &imports, &enclosing);
-        late_list(checker, &list, &imports, &listed);
+        list_entries(checker, list, &imports, &enclosing);
+        late_list(checker, list, &imports, &listed);
     }
     lazy_keywords(checker, &imports, &enclosing, &listed);
 }

@@ -1,4 +1,5 @@
 mod api;
+mod call_targets;
 mod calls;
 mod classes;
 mod cycles;
@@ -8,8 +9,11 @@ mod entries;
 mod enums;
 mod exceptions;
 mod files;
+mod harmless;
 mod hatch;
+mod import_guards;
 mod inherit;
+mod load_effects;
 mod prefixes;
 mod reach;
 mod resolve;
@@ -17,12 +21,15 @@ mod run_imports;
 mod run_reads;
 mod search;
 mod startup;
+mod uncertain;
 mod writes;
 
 pub use api::{Exposure, FileIndex, ModuleUse};
 pub use files::FileId;
+pub use harmless::Cause;
 pub use resolve::ImportResolver;
 pub use search::SearchRoots;
+pub use uncertain::{CallCause, Doubt, UncertainCall};
 
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 use std::path::{Path, PathBuf};
@@ -34,12 +41,13 @@ use ruff_text_size::TextRange;
 use crate::project::computed_reads::ComputedReads;
 use crate::project::constructors::{FileUses, RunCalls};
 use crate::project::facts::{Channel, Channels, ImportBinding, Signature};
-use crate::project::{DocReferences, FileFacts};
+use crate::project::installed::InstalledModules;
+use crate::project::{DocReferences, FileFacts, Parts, is_stub};
 use crate::settings::ModuleRole;
 
 use self::api::{FileAnswers, RunModules, module_uses};
 use self::calls::run_calls;
-use self::classes::{ClassGraph, Reexports};
+use self::classes::{ClassGraph, Classes, Reexports};
 use self::cycles::{Cycle, RuntimeGraph};
 use self::documented::documented_members;
 use self::duplicates::DuplicateRun;
@@ -48,6 +56,8 @@ use self::enums::enum_classes;
 use self::exceptions::exception_classes;
 use self::files::FileIds;
 use self::hatch::hatch_hook_classes;
+use self::import_guards::{FileGuards, import_guards};
+use self::load_effects::{LoadInputs, LoadTimeEffects, load_time_effects};
 use self::prefixes::{PrefixSiblings, prefix_siblings, test_directory_modules};
 use self::reach::{LastNames, StarTargets, library_api, reexport, signature_reached};
 use self::resolve::UnreachedPath;
@@ -89,6 +99,8 @@ pub struct Project {
     pub(super) dependency_hosts: FxHashSet<FileId>,
     pub(super) docs: DocReferences,
     pub(super) cycles: FxHashMap<FileId, Cycle>,
+    pub(super) load_effects: LoadTimeEffects,
+    pub(super) import_guards: FxHashMap<FileId, FileGuards>,
     pub(super) duplicates: FxHashMap<FileId, Vec<DuplicateRun>>,
     pub(super) prefix_siblings: FxHashMap<FileId, PrefixSiblings>,
     pub(super) test_directory_modules: FxHashMap<PathBuf, Vec<String>>,
@@ -118,7 +130,14 @@ pub struct IndexInputs<'a> {
     pub duplicate_statements: Option<usize>,
     pub probed: Option<u64>,
     pub external: &'a External,
+    pub installed: &'a InstalledModules,
+    pub source: &'a SourceOf<'a>,
+    // The run's parts, which a file's cached facts may exceed.
+    pub parts: Parts,
 }
+
+// A file's current source, from which `uncertain-lazy-import` collects the function bodies it reaches.
+pub type SourceOf<'a> = dyn Fn(&Path) -> Option<String> + Sync + 'a;
 
 #[derive(Default)]
 pub struct External {
@@ -237,60 +256,78 @@ impl Project {
         let Uses { imported, referenced, stored_references, from_tests, from_others } = uses;
         wide.opaque_names.extend(external.opaque.iter().cloned());
         let reexports = Reexports::new(&bindings, &stars);
-        let graph = ClassGraph::of(&resolver.modules, &reexports);
+        let graph = ClassGraph::of(&resolver.modules, &reexports, ids_of);
         let RunImports { names: run_imports, modules: run_modules, members: run_members, signatures: run_signatures } =
             run_import_kinds(&resolver.modules, &bindings, &reexports);
+        let (mut guards, mut rest) = (None, None);
+        // The load effects read the resolver, which is not `Sync`, so they stay on this thread while the rest runs.
+        let load_effects = rayon::in_place_scope(|scope| {
+            scope.spawn(|_| {
+                rest = Some(rayon::join(
+                    || {
+                        rayon::join(
+                            || {
+                                exception_classes(
+                                    &resolver.modules,
+                                    resolver.python_version,
+                                    &test_modules,
+                                    &graph,
+                                    &reexports,
+                                    &bindings,
+                                )
+                            },
+                            || {
+                                module_uses(
+                                    module_names,
+                                    &sources,
+                                    &stored_references,
+                                    &computed_writes,
+                                    &cycle_reports,
+                                    ids_of,
+                                )
+                            },
+                        )
+                    },
+                    || {
+                        // The public names are needed first, since a library's public dataclasses take no rewrite.
+                        let library_api =
+                            library_api(&sources, &roles, &imported, &entry_names, &bindings, &stars, &resolver.files);
+                        let (calls, signatures) = rayon::join(
+                            || {
+                                run_calls(
+                                    &indexed,
+                                    &sources,
+                                    &constructor_uses,
+                                    &imported,
+                                    &wide.module_reads,
+                                    entry_names,
+                                    &referenced,
+                                    &read_dynamically,
+                                    &library_api,
+                                )
+                            },
+                            || signature_reached(&indexed, &library_api),
+                        );
+                        (calls, library_api, signatures)
+                    },
+                ));
+            });
+            if !inputs.parts.has(Parts::LOAD_EFFECTS) {
+                return LoadTimeEffects::default();
+            }
+            scope.spawn(|_| guards = Some(import_guards(&indexed, &resolver.modules, ids_of)));
+            load_time_effects(
+                &indexed,
+                resolver,
+                Classes { graph: &graph, reexports: &reexports },
+                LoadInputs { installed: inputs.installed, source: inputs.source, parts: inputs.parts },
+            )
+        });
+        let import_guards = guards.unwrap_or_default();
         let (
             ((uncaught_exceptions, exception_types), module_uses),
             (mut calls, library_api, (api_reached, library_reached)),
-        ) = rayon::join(
-            || {
-                rayon::join(
-                    || {
-                        exception_classes(
-                            &resolver.modules,
-                            resolver.python_version,
-                            &test_modules,
-                            &graph,
-                            &reexports,
-                            &bindings,
-                        )
-                    },
-                    || {
-                        module_uses(
-                            module_names,
-                            &sources,
-                            &stored_references,
-                            &computed_writes,
-                            &cycle_reports,
-                            ids_of,
-                        )
-                    },
-                )
-            },
-            || {
-                // The public names are needed first, since a library's public dataclasses take no rewrite.
-                let library_api =
-                    library_api(&sources, &roles, &imported, &entry_names, &bindings, &stars, &resolver.files);
-                let (calls, signatures) = rayon::join(
-                    || {
-                        run_calls(
-                            &indexed,
-                            &sources,
-                            &constructor_uses,
-                            &imported,
-                            &wide.module_reads,
-                            entry_names,
-                            &referenced,
-                            &read_dynamically,
-                            &library_api,
-                        )
-                    },
-                    || signature_reached(&indexed, &library_api),
-                );
-                (calls, library_api, signatures)
-            },
-        );
+        ) = rest.expect("the scope ends after the rest of the index");
         let inherited = inherit::inherited_api(&library_api, &library_reached, &graph, &reexports);
         let overridden = inherit::overridden_methods(&graph, &reexports);
         let enum_types = enum_classes(&graph, &reexports, &bindings);
@@ -327,6 +364,8 @@ impl Project {
             wide,
             docs: docs.clone(),
             cycles: cycle_reports,
+            load_effects,
+            import_guards,
             duplicates: duplicate_reports,
             prefix_siblings: prefix_siblings(&indexed, &resolver.files),
             test_directory_modules: test_directory_modules(&indexed, &test_modules, &resolver.files),
@@ -386,6 +425,11 @@ impl Project {
                 resolved_imports: self.resolved_imports.get(&id),
                 imported_modules: self.dependency_hosts.contains(&id).then_some(&self.imported_modules),
                 cycle: self.cycles.get(&id),
+                deferred: self.load_effects.deferred.get(&id).map_or(&[], Vec::as_slice),
+                preloaded: self.load_effects.preloaded.get(&id).map_or(&[], Vec::as_slice),
+                behind: self.load_effects.behind.get(&id).map_or(&[], Vec::as_slice),
+                walked_subclasses: self.load_effects.walked.get(&id).map_or(&[], Vec::as_slice),
+                import_guards: self.import_guards.get(&id),
                 duplicates: self.duplicates.get(&id).map_or(&[], Vec::as_slice),
                 prefix_siblings: self.prefix_siblings.get(&id),
                 directory_modules: path
@@ -518,6 +562,28 @@ impl<'r> Gathered<'r> {
     }
 }
 
+// The facts of each file of the run, and each module of the run by its dotted name.
+struct ModuleMaps<'f> {
+    facts: FxHashMap<FileId, &'f FileFacts>,
+    by_name: FxHashMap<&'f str, FileId>,
+}
+
+impl<'f> ModuleMaps<'f> {
+    // A module's source is what runs as it loads, not the stub beside it, so the stubs go in first and the source keeps
+    // the name.
+    fn of(indexed: &[(FileId, &'f FileFacts)], files: &FileIds) -> Self {
+        let (stubs, sources): (Vec<_>, Vec<_>) = indexed.iter().partition(|(id, _)| is_stub(files.path(*id)));
+        Self {
+            facts: indexed.iter().copied().collect(),
+            by_name: stubs
+                .iter()
+                .chain(&sources)
+                .map(|(id, facts)| (facts.load_effects.module.as_str(), *id))
+                .collect(),
+        }
+    }
+}
+
 fn every(files: &[(FileId, &FileFacts)], names: impl Fn(&FileFacts) -> &Vec<String>) -> FxHashSet<String> {
     every_in(files, |_| true, names)
 }
@@ -580,11 +646,7 @@ impl Uses {
 
 // A stub declares its module's names, which the module's own source already holds.
 fn non_stub_facts<'a>(ids: &[FileId], files: &[(&Path, &'a FileFacts)]) -> FxHashMap<FileId, &'a FileFacts> {
-    ids.iter()
-        .zip(files)
-        .filter(|(_, (path, _))| path.extension().is_none_or(|extension| extension != "pyi"))
-        .map(|(id, (_, facts))| (*id, *facts))
-        .collect()
+    ids.iter().zip(files).filter(|(_, (path, _))| !is_stub(path)).map(|(id, (_, facts))| (*id, *facts)).collect()
 }
 
 // Start from top-level package initializers and every non-test __main__.py, including those in nested packages. Their

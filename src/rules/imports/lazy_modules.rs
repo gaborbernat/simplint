@@ -1,18 +1,17 @@
-use std::borrow::Cow;
 use std::fmt;
 
 use ruff_diagnostics::Edit;
-use ruff_python_ast::helpers::resolve_imported_module_path;
-use ruff_python_ast::{self as ast, ConversionFlag, Expr, InterpolatedStringElement, Stmt, StringFlags};
+use ruff_python_ast::{self as ast, Expr, Stmt, StringFlags};
 use ruff_python_trivia::has_leading_content;
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::lint::checker::Checker;
+use crate::project::{lazy_modules_value, listed_entries, may_name};
 use crate::rules::edits::above_comments;
 use crate::semantic::future_import;
 use crate::syntax::statement_index;
-use crate::syntax::{alias_binding, alias_root_binding, is_type_checking_name};
+use crate::syntax::{alias_binding, alias_root_binding, is_lazy, is_type_checking_name};
 
 // A normal CPython 3.15 startup already loads these modules. Use a fixed list independent of the linter's platform.
 const LOADED_AT_STARTUP: [&str; 16] = [
@@ -34,25 +33,9 @@ const LOADED_AT_STARTUP: [&str; 16] = [
     "zipimport",
 ];
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub(super) enum Module {
-    Absolute(String),
-    // `level` packages up from the file, as `from ..name import x` or `f"{__spec__.parent}.name"` spell it.
-    Relative { level: u32, name: String },
-}
+pub(super) use crate::project::{ListedEntry as Entry, ListedModule as Module};
 
 impl Module {
-    // CPython compares `__lazy_modules__` with absolute names, so a relative module resolves against the file's package
-    // when the file has one.
-    pub(super) fn resolve(self, module_path: Option<&[String]>) -> Self {
-        let Self::Relative { level, name } = self else {
-            return self;
-        };
-        let resolved = resolve_imported_module_path(level, (!name.is_empty()).then_some(name.as_str()), module_path)
-            .map(Cow::into_owned);
-        resolved.map_or(Self::Relative { level, name }, Self::Absolute)
-    }
-
     pub(super) fn is_loaded_at_startup(&self) -> bool {
         matches!(self, Self::Absolute(name) if LOADED_AT_STARTUP.contains(&name.as_str()))
     }
@@ -84,13 +67,6 @@ impl fmt::Display for Module {
     }
 }
 
-pub(super) struct Entry<'a> {
-    pub(super) expr: &'a Expr,
-    pub(super) module: Module,
-    // Written as a relative name such as `".helper"`, which no import's absolute name equals.
-    pub(super) written_relative: bool,
-}
-
 pub(super) enum Declaration<'a> {
     Absent,
     // Built at run time, or changed after its assignment, so the modules it holds are unknown.
@@ -110,115 +86,27 @@ pub(super) struct Item {
     pub(super) comment: Option<String>,
 }
 
+pub(super) fn declaration<'c, 'a>(checker: &'c Checker<'a>) -> &'c Declaration<'a> {
+    checker.state().lazy().declaration.get_or_init(|| declared(checker))
+}
+
 // Another reference to `__lazy_modules__` could mutate the collection.
-pub(super) fn declaration<'a>(checker: &Checker<'a>) -> Declaration<'a> {
+fn declared<'a>(checker: &Checker<'a>) -> Declaration<'a> {
+    // Counting the name's tokens maps every name of the file, which most files, never naming it, can skip.
+    if !may_name(checker.source, "__lazy_modules__") {
+        return Declaration::Absent;
+    }
     let mentions = checker.name_token_count("__lazy_modules__");
     if mentions == 0 {
         return Declaration::Absent;
     }
-    let Some((stmt, value)) = checker.body().iter().find_map(|stmt| Some((stmt, assigned_value(stmt)?))) else {
+    let Some((stmt, value)) = checker.body().iter().find_map(|stmt| Some((stmt, lazy_modules_value(stmt)?))) else {
         return Declaration::Unknown;
     };
-    let (Expr::List(ast::ExprList { elts, .. })
-    | Expr::Tuple(ast::ExprTuple { elts, .. })
-    | Expr::Set(ast::ExprSet { elts, .. })) = value
-    else {
-        return Declaration::Unknown;
-    };
-    match elts.iter().map(entry).collect::<Option<Vec<_>>>() {
+    match listed_entries(value) {
         Some(entries) if mentions == 1 => Declaration::Listed(LazyList { stmt, value, entries }),
         _ => Declaration::Unknown,
     }
-}
-
-fn assigned_value(stmt: &Stmt) -> Option<&Expr> {
-    let (target, value) = match stmt {
-        Stmt::Assign(ast::StmtAssign { targets, value, .. }) => match targets.as_slice() {
-            [target] => (target, value),
-            _ => return None,
-        },
-        Stmt::AnnAssign(ast::StmtAnnAssign { target, value: Some(value), .. }) => (target.as_ref(), value),
-        _ => return None,
-    };
-    target.as_name_expr().filter(|name| name.id.as_str() == "__lazy_modules__").map(|_| value.as_ref())
-}
-
-fn entry(expr: &Expr) -> Option<Entry<'_>> {
-    match expr {
-        Expr::StringLiteral(literal) => {
-            let value = literal.value.to_str();
-            let name = value.trim_start_matches('.');
-            let level = u32::try_from(value.len() - name.len()).unwrap_or(u32::MAX);
-            let written_relative = level > 0;
-            let module = if written_relative {
-                Module::Relative { level, name: name.to_owned() }
-            } else {
-                Module::Absolute(value.to_owned())
-            };
-            Some(Entry { expr, module, written_relative })
-        }
-        Expr::FString(fstring) => Some(Entry { expr, module: spec_module(fstring)?, written_relative: false }),
-        _ => None,
-    }
-}
-
-// `f"{__spec__.parent}.name"`, the spelling flake8-lazy gives a relative import, or `f"{__spec__.parent}"` for the
-// package itself.
-fn spec_module(fstring: &ast::ExprFString) -> Option<Module> {
-    let mut parts = fstring.value.iter();
-    let (Some(ast::FStringPartRef::FString(part)), None) = (parts.next(), parts.next()) else {
-        return None;
-    };
-    let (parent, name) = match &*part.elements {
-        [InterpolatedStringElement::Interpolation(parent)] => (parent, ""),
-        [InterpolatedStringElement::Interpolation(parent), InterpolatedStringElement::Literal(rest)] => {
-            (parent, rest.value.strip_prefix('.').filter(|name| !name.is_empty())?)
-        }
-        _ => return None,
-    };
-    if parent.debug_text.is_some() || parent.conversion != ConversionFlag::None || parent.format_spec.is_some() {
-        return None;
-    }
-    Some(Module::Relative { level: spec_parent_level(&parent.expression)?, name: name.to_owned() })
-}
-
-// `__spec__.parent` names the containing package. Splitting off `n` trailing components names an ancestor.
-fn spec_parent_level(expr: &Expr) -> Option<u32> {
-    if is_spec_parent(expr) {
-        return Some(1);
-    }
-    let Expr::Subscript(ast::ExprSubscript { value, slice, .. }) = expr else {
-        return None;
-    };
-    let Expr::Call(ast::ExprCall { func, arguments, .. }) = value.as_ref() else {
-        return None;
-    };
-    let Expr::Attribute(ast::ExprAttribute { value: receiver, attr, .. }) = func.as_ref() else {
-        return None;
-    };
-    let [Expr::StringLiteral(separator), Expr::NumberLiteral(ast::ExprNumberLiteral { value: count, .. })] =
-        &*arguments.args
-    else {
-        return None;
-    };
-    let guarded = matches!(receiver.as_ref(), Expr::BoolOp(ast::ExprBoolOp { op: ast::BoolOp::Or, values, .. })
-        if matches!(values.as_slice(), [parent, Expr::StringLiteral(empty)]
-            if is_spec_parent(parent) && empty.value.is_empty()));
-    let first = slice.as_number_literal_expr().and_then(|index| index.value.as_int()).and_then(ast::Int::as_u8);
-    if attr.as_str() != "rsplit"
-        || !arguments.keywords.is_empty()
-        || separator.value.to_str() != "."
-        || first != Some(0)
-        || !(guarded || is_spec_parent(receiver))
-    {
-        return None;
-    }
-    count.as_int().and_then(ast::Int::as_u8).map(|count| u32::from(count) + 1)
-}
-
-fn is_spec_parent(expr: &Expr) -> bool {
-    matches!(expr, Expr::Attribute(ast::ExprAttribute { value, attr, .. })
-        if attr.as_str() == "parent" && value.as_name_expr().is_some_and(|name| name.id.as_str() == "__spec__"))
 }
 
 impl LazyList<'_> {
@@ -335,9 +223,10 @@ fn collect_imports<'a>(body: &'a [Stmt], top: bool, governed: bool, dead: bool, 
         match stmt {
             Stmt::Import(_) | Stmt::ImportFrom(_) => imports.push(ModuleImport { stmt, top, governed, dead }),
             Stmt::If(ast::StmtIf { test, body, elif_else_clauses, .. }) => {
-                collect_imports(body, false, governed, dead || is_type_checking_name(test), imports);
+                collect_imports(body, false, governed, dead || is_type_checking_name(test) || is_false(test), imports);
                 for clause in elif_else_clauses {
-                    collect_imports(&clause.body, false, governed, dead, imports);
+                    let never = clause.test.as_ref().is_some_and(is_false);
+                    collect_imports(&clause.body, false, governed, dead || never, imports);
                 }
             }
             Stmt::With(ast::StmtWith { body, .. }) => collect_imports(body, false, governed, dead, imports),
@@ -351,6 +240,7 @@ fn collect_imports<'a>(body: &'a [Stmt], top: bool, governed: bool, dead: bool, 
                 }
             }
             Stmt::Try(ast::StmtTry { body, handlers, orelse, finalbody, .. }) => {
+                let start = imports.len();
                 collect_imports(body, false, false, dead, imports);
                 for handler in handlers {
                     let ast::ExceptHandler::ExceptHandler(handler) = handler;
@@ -359,10 +249,17 @@ fn collect_imports<'a>(body: &'a [Stmt], top: bool, governed: bool, dead: bool, 
                 // The `else` of a `try` with a `finally` still runs inside the `try`.
                 collect_imports(orelse, false, governed && finalbody.is_empty(), dead, imports);
                 collect_imports(finalbody, false, governed, dead, imports);
+                // Python rejects a lazy import anywhere inside a `try` statement, so the module never runs one.
+                let kept: Vec<ModuleImport> = imports.drain(start..).filter(|import| !is_lazy(import.stmt)).collect();
+                imports.extend(kept);
             }
             _ => {}
         }
     }
+}
+
+fn is_false(test: &Expr) -> bool {
+    matches!(test, Expr::BooleanLiteral(ast::ExprBooleanLiteral { value: false, .. }))
 }
 
 pub(super) struct Imported<'a> {

@@ -1,8 +1,29 @@
-use ruff_python_ast::{self as ast, Expr};
+use ruff_python_ast::{self as ast, Expr, ExprContext};
 
-use crate::syntax::last_segment;
+use crate::syntax::{holds_literals, last_segment};
 
+use super::harmless_table::fills_its_receiver;
 use super::visitor::FactVisitor;
+
+// The value `setattr(module, "name", value)`, `monkeypatch.setattr("module.name", value)` or `mock.patch` stores;
+// `None` when the call gives none, as `mock.patch` without `new` stores a mock.
+fn written_value(arguments: &ast::Arguments) -> Option<&Expr> {
+    let at = if matches!(arguments.args.first(), Some(Expr::StringLiteral(_))) { 1 } else { 2 };
+    arguments.args.get(at).or_else(|| {
+        ["new", "value"].into_iter().find_map(|name| arguments.find_keyword(name)).map(|keyword| &keyword.value)
+    })
+}
+
+// The named object a store or method fills, as `other.HANDLERS` in `other.HANDLERS.setdefault("a", []).append(x)`.
+fn filled_object(expr: &Expr) -> &Expr {
+    match expr {
+        Expr::Subscript(ast::ExprSubscript { value, .. }) => filled_object(value),
+        Expr::Call(ast::ExprCall { func, .. }) if let Expr::Attribute(ast::ExprAttribute { value, .. }) = &**func => {
+            filled_object(value)
+        }
+        _ => expr,
+    }
+}
 
 impl FactVisitor<'_> {
     pub(super) fn named_names(&self, arguments: &ast::Arguments) -> Vec<(String, Vec<String>)> {
@@ -29,13 +50,73 @@ impl FactVisitor<'_> {
         }
     }
 
-    // Accept an attribute named setattr regardless of how the monkeypatch object was bound.
-    pub(super) fn module_writes(
+    pub(super) fn record_module_writes(
+        &mut self,
+        func: &Expr,
+        arguments: &ast::Arguments,
+        named: Vec<(String, Vec<String>)>,
+    ) {
+        let rebinds = !written_value(arguments).is_some_and(holds_literals);
+        for (module, names) in Self::module_writes(func, arguments, named) {
+            self.write_module(module, names, rebinds);
+        }
+    }
+
+    // A store into an item of another module's variable, or a method that adds to it, which may put any object in the
+    // variable's object; the name keeps it, so only its contents change.
+    pub(super) fn record_filling(&mut self, expr: &Expr) {
+        // A key of `vars(module)` is the module's attribute, which a store sets as `setattr` does.
+        if let Expr::Subscript(ast::ExprSubscript { value, slice, ctx: ExprContext::Store | ExprContext::Del, .. }) =
+            expr
+            && let Expr::Call(ast::ExprCall { func, arguments, .. }) = &**value
+            && func.as_name_expr().is_some_and(|name| name.id.as_str() == "vars")
+            && let [object] = &*arguments.args
+            && let Some(module) = self.qualified(object)
+        {
+            match slice.as_string_literal_expr() {
+                Some(key) => {
+                    let rebinds = !self.stored.is_some_and(holds_literals);
+                    self.write_module(module, vec![key.value.to_str().to_owned()], rebinds);
+                }
+                None => _ = self.computed_writes.insert(module),
+            }
+            return;
+        }
+        let (container, fills) = match expr {
+            Expr::Subscript(ast::ExprSubscript { value, ctx: ExprContext::Store, .. }) => {
+                (value, !self.stored.is_some_and(holds_literals))
+            }
+            Expr::Call(ast::ExprCall { func, arguments, .. })
+                if let Expr::Attribute(ast::ExprAttribute { value, attr, .. }) = &**func
+                    && fills_its_receiver(attr) =>
+            {
+                (value, !arguments.iter_source_order().all(|argument| holds_literals(argument.value())))
+            }
+            _ => return,
+        };
+        if fills
+            && let Some(qualified) = self.qualified(filled_object(container))
+            && let Some((module, name)) = qualified.rsplit_once('.')
+        {
+            self.module_fills.entry(module.to_owned()).or_default().insert(name.to_owned());
+        }
+    }
+
+    // A write of the module's names, which `rebinds` when it stores anything but a literal of builtin values.
+    pub(super) fn write_module(&mut self, module: String, names: Vec<String>, rebinds: bool) {
+        if rebinds {
+            self.module_rebinds.entry(module.clone()).or_default().extend(names.iter().cloned());
+        }
+        self.module_writes.entry(module).or_default().extend(names);
+    }
+
+    // Accept the builtin setattr, and an attribute named setattr regardless of how the monkeypatch object was bound.
+    fn module_writes(
         func: &Expr,
         arguments: &ast::Arguments,
         named: Vec<(String, Vec<String>)>,
     ) -> Vec<(String, Vec<String>)> {
-        let setattr = matches!(func, Expr::Attribute(ast::ExprAttribute { attr, .. }) if attr.as_str() == "setattr");
+        let setattr = last_segment(func) == Some("setattr");
         match &*arguments.args {
             // Both mock.patch and monkeypatch.setattr accept a dotted path to the target attribute.
             [Expr::StringLiteral(path), ..] if setattr || last_segment(func) == Some("patch") => {

@@ -22,6 +22,24 @@ pub const CLEAN_MODULE: &str = "VALUE = 1\n";
 // Ruff's PLR2004 would report the value inlined into a comparison, so the fix loop withdraws SMP202's fix.
 pub const RUFF_PLR2004: (&str, &str) = ("pyproject.toml", "[tool.ruff.lint]\nselect = [\"PLR2004\"]\n");
 pub const COMPARED: &str = "_LIMIT = 3\n\n\ndef over(value: int) -> bool:\n    return value > _LIMIT\n";
+// A project on the Python that has lazy imports.
+pub const LAZY_PYPROJECT: &str = "[project]\nname = \"x\"\nrequires-python = \">=3.15\"\n";
+
+// The message of `side-effect-lazy-import` on a lazy import of `module` whose load makes the changes `effects` lists.
+pub fn deferred_message(module: &str, effects: &str) -> String {
+    format!(
+        "`{module}` changes shared state while it loads, which this lazy import defers to its first use: {effects}; \
+         accept all with `ignore::SMP318:{module}`"
+    )
+}
+
+// The message of `uncertain-lazy-import` on a lazy import of `module` whose load runs the code `effects` lists.
+pub fn uncertain_message(module: &str, effects: &str) -> String {
+    format!(
+        "`{module}` runs code of other project modules not proven harmless while it loads, which this lazy import \
+         defers to its first use: {effects}; accept all with `ignore::SMP319:{module}`"
+    )
+}
 
 pub fn project<N: AsRef<Path>>(files: &[(N, &str)]) -> TempDir {
     let root = TempDir::new().expect("temporary directory");
@@ -77,8 +95,43 @@ pub fn command(root: &Path) -> process::Command {
         .env_remove("VIRTUAL_ENV")
         .env_remove("TERM")
         .env_remove("FORCE_COLOR")
-        .env_remove("CLICOLOR_FORCE");
+        .env_remove("CLICOLOR_FORCE")
+        // `side-effect-lazy-import` finds an environment through these, so the developer's own stays out of the
+        // tests; simplint starts no process, so it needs no `PATH`.
+        .env_remove("VIRTUAL_ENV")
+        .env_remove("CONDA_PREFIX")
+        .env_remove("CONDA_DEFAULT_ENV")
+        .env("PATH", root.join("no-python-on-path"));
     command
+}
+
+// A virtual environment laid out as `python -m venv` lays it out on this platform, with `files` in its
+// `site-packages`, which ty reads without starting the interpreter. Its base installation sits beside it.
+pub fn python_environment(at: &Path, files: &[(&str, &str)]) -> PathBuf {
+    let base = at.with_file_name(format!("{}-base", at.file_name().and_then(|name| name.to_str()).expect("a name")));
+    fs::create_dir_all(base.join("bin")).expect("create the base installation");
+    let config = format!("home = {}\nversion = 3.15.0\n", base.join("bin").display());
+    write_files(at, &[("pyvenv.cfg", config.as_str()), (&interpreter_in(""), "")]);
+    fs::create_dir_all(site_packages(at)).expect("create site-packages");
+    write_files(&site_packages(at), files);
+    at.to_path_buf()
+}
+
+pub fn interpreter_in(environment: &str) -> String {
+    let relative = if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" };
+    if environment.is_empty() { relative.to_owned() } else { format!("{environment}/{relative}") }
+}
+
+pub fn site_packages(environment: &Path) -> PathBuf {
+    environment.join(if cfg!(windows) { "Lib/site-packages" } else { "lib/python3.15/site-packages" })
+}
+
+pub fn write_files(root: &Path, files: &[(&str, &str)]) {
+    for (name, content) in files {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("file has a parent")).expect("create parent");
+        fs::write(path, content).expect("write file");
+    }
 }
 
 pub fn simplint(root: &Path, args: &[&str]) -> (i32, String, String) {
@@ -108,13 +161,10 @@ pub fn assert_report_count(root: &Path, code: &str, expected: usize) {
     assert_eq!(reports(&stdout, code).len(), expected, "{stdout}");
 }
 
-// The files the concise lines that report `code` name, `/`-separated and sorted, so they read the same on Windows.
+// The files the concise lines that report `code` name, sorted.
 pub fn report_paths(stdout: &str, code: &str) -> Vec<String> {
-    let mut paths: Vec<String> = reports(stdout, code)
-        .into_iter()
-        .filter_map(|line| line.split(':').next())
-        .map(|path| path.replace(std::path::MAIN_SEPARATOR, "/"))
-        .collect();
+    let mut paths: Vec<String> =
+        reports(stdout, code).into_iter().filter_map(|line| line.split(':').next()).map(str::to_owned).collect();
     paths.sort_unstable();
     paths
 }
@@ -175,9 +225,32 @@ pub fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
-// A relative path written with `/`, as reports name it on this platform.
-pub fn native(path: &str) -> String {
-    path.replace('/', MAIN_SEPARATOR_STR)
+// A report names a file with this platform's separator, both in its file column and in a `path:line` inside its
+// message, so a test writes the expected text with `/` and passes it through `native`, or `natives` for a list, to
+// compare it with the output as printed. Snapshots, which every platform shares, are the exception: see `portable`.
+pub fn native(text: &str) -> String {
+    text.replace('/', MAIN_SEPARATOR_STR)
+}
+
+pub fn natives(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|line| native(line)).collect()
+}
+
+// Every platform shares a snapshot, so a file its message names, a word ending in `.py` or `.pyi`, perhaps with a
+// `:line`, is written with `/`; another `\`, as in a regular expression, stays.
+fn portable(message: &str) -> String {
+    message
+        .split_inclusive([' ', '`'])
+        .map(|piece| {
+            let file = piece.trim_end_matches([' ', '`']).trim_end_matches(|c: char| c.is_ascii_digit());
+            let file = file.strip_suffix(':').unwrap_or(file);
+            if Path::new(file).extension().is_some_and(|extension| extension == "py" || extension == "pyi") {
+                piece.replace(std::path::MAIN_SEPARATOR, "/")
+            } else {
+                piece.to_owned()
+            }
+        })
+        .collect()
 }
 
 // Windows canonicalizes to a verbatim `\\?\` path, which simplint shows without the prefix, as Ruff does.
@@ -246,11 +319,8 @@ fn lint_fixture(rule: &str, fixture: &str, target_version: &str) -> String {
             !fix.is_empty() || !ALWAYS_FIXABLE.contains(code),
             "{fixture}: {code} advertises an always-available fix but offered none for {message}"
         );
-        let message = match code {
-            "SMP308" | "SMP903" => message.replace(std::path::MAIN_SEPARATOR, "/"),
-            _ => message.to_owned(),
-        };
-        writeln!(output, "{}:{} {code} {message}{fix}", location["row"], location["column"]).expect("write");
+        writeln!(output, "{}:{} {code} {}{fix}", location["row"], location["column"], portable(message))
+            .expect("write");
     }
     if diagnostics.iter().any(|diagnostic| !diagnostic["fix"].is_null()) {
         // The run fixes every fixture of the copy, so only the summary lines of this one count.

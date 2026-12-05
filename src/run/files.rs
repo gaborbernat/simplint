@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::Result;
 use itertools::Itertools;
 use rayon::prelude::*;
 use ruff_linter::package::PackageRoot;
-use ruff_python_ast::ModModule;
 use ruff_python_ast::helpers::to_module_path;
+use ruff_python_ast::{ModModule, PythonVersion};
 use ruff_python_parser::Parsed;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -14,7 +14,8 @@ use super::Resolved;
 use super::conflicts::{self, Scope};
 use super::digest::probed_layout_key;
 use crate::lint::registry::{Rule, RuleSet};
-use crate::project::{DocReferences, Parts, SearchRoots};
+use crate::project::environment::{Environment, Environments};
+use crate::project::{Deferral, DocReferences, Parts, SearchRoots};
 use crate::rules::imports::is_dependency_host;
 use crate::run::cache::FileIdentity;
 use crate::settings::{FileSettings, ModuleRole, Settings};
@@ -31,17 +32,32 @@ pub(super) struct ProjectInputs<'f> {
     pub(super) test_modules: FxHashSet<&'f Path>,
     pub(super) distribution_roots: FxHashMap<&'f Path, &'f Path>,
     pub(super) dependency_hosts: FxHashSet<&'f Path>,
+    // Each project root whose files a rule that reads installed packages checks, with the environment it found, if any.
+    pub(super) environments: Vec<(PathBuf, Option<Arc<Environment>>)>,
 }
 
 impl<'f> ProjectInputs<'f> {
-    pub(super) fn of(files: &'f [RunFile<'f>], roots: &SearchRoots) -> Self {
+    pub(super) fn of(
+        files: &'f [RunFile<'f>],
+        roots: &SearchRoots,
+        environments: &Environments,
+        cwd: &Path,
+        parts: Parts,
+    ) -> Result<Self> {
         let linted: Vec<&RunFile> = files.iter().filter(|file| file.linted).collect();
         let settings: Vec<&Settings> = linted
             .iter()
             .map(|file| file.settings.project)
             .unique_by(|settings| std::ptr::from_ref(*settings))
             .collect();
-        Self {
+        let environments = linted
+            .iter()
+            .filter(|file| parts.has(Parts::LOAD_EFFECTS) && file.settings.rules.overlaps(RuleSet::environment()))
+            .map(|file| file.settings.project)
+            .unique_by(|settings| std::ptr::from_ref(*settings))
+            .map(|settings| Ok((settings.root.clone(), environments.of(&settings.knobs.python, &settings.root, cwd)?)))
+            .collect::<Result<_>>()?;
+        Ok(Self {
             entry_points: by_project(&settings, |settings| &settings.metadata.entry_points),
             build_hooks: settings
                 .iter()
@@ -71,7 +87,8 @@ impl<'f> ProjectInputs<'f> {
                 })
                 .map(|file| file.absolute.as_path())
                 .collect(),
-        }
+            environments,
+        })
     }
 }
 
@@ -162,7 +179,11 @@ impl<'a> RunFile<'a> {
         roots: &SearchRoots,
         initializers: Option<&mut FxHashMap<&'a Path, bool>>,
     ) -> Self {
-        let module_path = package.and_then(|package| to_module_path(package.path(), path));
+        let module_path = package.and_then(|package| match package.path().parent() {
+            // A package in a namespace below a search root is named from that root, as `jaraco.functools` is.
+            Some(parent) if !roots.is_root(parent) => roots.module_path(path),
+            _ => to_module_path(package.path(), path),
+        });
         let importable = if module_path.is_none() { roots.module_path(path) } else { None };
         let settings = FileSettings::new(settings, ruff, path);
         // A namespace package has no `__init__.py`, which a fingerprint and a rule read only when a rule asks.
@@ -204,8 +225,50 @@ impl Plan {
     pub(super) fn of(linted: &[&RunFile], resolved: &Resolved) -> Result<Self> {
         ensure_compatible(linted, resolved)?;
         let rules = rules_of(linted);
-        Ok(Self { rules, parts: wanted_parts(rules) })
+        let parts = wanted_parts(rules);
+        let parts = if linted.iter().any(|file| requires_lazy_modules(&file.settings)) {
+            parts.with(Parts::EVERY_IMPORT)
+        } else {
+            parts
+        };
+        let parts = if linted.iter().any(|file| checks_deferred(&file.settings)) {
+            parts.with(Parts::DEFERRED_IMPORTS)
+        } else {
+            parts
+        };
+        Ok(Self { rules, parts })
     }
+}
+
+// `missing-lazy-module` may then list any module-level import of a file that defers nothing yet.
+fn requires_lazy_modules(settings: &FileSettings) -> bool {
+    lists_lazy_modules(settings) && settings.project.knobs.require_lazy_modules
+}
+
+// From Python 3.15 `missing-lazy-module` leaves `__lazy_modules__` to the `lazy` keyword.
+fn lists_lazy_modules(settings: &FileSettings) -> bool {
+    settings.rules.contains(Rule::MissingLazyModule) && settings.from_ruff.target_version < PythonVersion::PY315
+}
+
+// Whether a rule of the file checks what the file defers.
+fn checks_deferred(settings: &FileSettings) -> bool {
+    lists_lazy_modules(settings)
+        || settings.rules.overlaps(RuleSet::from_rules([
+            Rule::SideEffectLazyImport,
+            Rule::UncertainLazyImport,
+            Rule::OrderDependentLazyImport,
+        ]))
+}
+
+// Whether a linted file gives the load-effect rules anything to look at: what it defers to the rules that check
+// deferred imports, and the imports a `TYPE_CHECKING` test guards to `up-type-checking-lazy-import`. `deferral` reads
+// the file, so it runs only when the settings alone do not decide.
+pub(super) fn needs_load_facts(settings: &FileSettings, deferral: impl FnOnce() -> Option<Deferral>) -> bool {
+    let checks_deferred = checks_deferred(settings);
+    let makes_guarded_lazy = settings.rules.contains(Rule::TypeCheckingLazyImport);
+    requires_lazy_modules(settings)
+        || (checks_deferred || makes_guarded_lazy)
+            && deferral().is_some_and(|deferral| deferral.needs_facts(checks_deferred, makes_guarded_lazy))
 }
 
 fn rules_of(files: &[&RunFile]) -> RuleSet {

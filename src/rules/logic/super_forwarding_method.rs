@@ -10,7 +10,7 @@ use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::rules::edits::{Blanks, statement_removal};
 use crate::rules::logic::kinds::class_named;
-use crate::syntax::{alias_root_binding, is_name, pattern_capture};
+use crate::syntax::{alias_root_binding, is_name, pattern_capture, visit_class_header, visit_function_header};
 
 pub fn super_forwarding_method(checker: &Checker) {
     let bindings = class_bindings(checker);
@@ -93,22 +93,11 @@ impl<'a> Visitor<'a> for ClassBodyUses<'a> {
         match stmt {
             Stmt::FunctionDef(function) => {
                 self.add(function.name.as_str());
-                for decorator in &function.decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                self.visit_parameters(&function.parameters);
-                if let Some(returns) = &function.returns {
-                    self.visit_annotation(returns);
-                }
+                visit_function_header(self, function);
             }
             Stmt::ClassDef(class) => {
                 self.add(class.name.as_str());
-                for decorator in &class.decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                if let Some(arguments) = &class.arguments {
-                    self.visit_arguments(arguments);
-                }
+                visit_class_header(self, class);
             }
             Stmt::Import(ast::StmtImport { names, .. }) | Stmt::ImportFrom(ast::StmtImportFrom { names, .. }) => {
                 for alias in names {

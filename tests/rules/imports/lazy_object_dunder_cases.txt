@@ -1,0 +1,1102 @@
+=== noise/decorator_factory_applied_in_a_function_called
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/base.py
+class Registry:
+    def __init__(self):
+        self.dtypes = []
+
+    def register(self, dtype):
+        self.dtypes.append(dtype)
+
+
+_registry = Registry()
+
+
+def register_extension_dtype(cls):
+    _registry.register(cls)
+    return cls
+--- pkg/arrays.py
+from pkg.base import register_extension_dtype
+
+
+@register_extension_dtype
+class Dtype:
+    pass
+--- pkg/common.py
+from functools import wraps
+
+
+def defer(name):
+    def wrapper(method):
+        return _defer(method, name)
+
+    return wrapper
+
+
+def _defer(method, name):
+    @wraps(method)
+    def new_method(self, other):
+        return method(self, sanitize(other))
+
+    return new_method
+
+
+def sanitize(value):
+    from pkg.arrays import Dtype
+
+    return Dtype() if value is None else value
+--- pkg/target.py
+from pkg.common import defer
+
+
+def compare(name):
+    @defer(name)
+    def func(self, other):
+        return other
+
+    return func
+
+
+EQUAL = compare("__eq__")(None, None)
+=== noise/lambda_passed_to_a_dataclass
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/index.py
+OPEN = []
+
+
+class SimpleIndex:
+    def __init__(self, session):
+        OPEN.append(session)
+--- pkg/table.py
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from pkg.index import SimpleIndex
+
+
+@dataclass(frozen=True)
+class Ecosystem:
+    registry: Callable[[object], SimpleIndex]
+
+
+def ecosystem_table():
+    return {"python": Ecosystem(registry=lambda session: SimpleIndex(session))}
+--- pkg/target.py
+from pkg.table import ecosystem_table
+
+ECOSYSTEMS = ecosystem_table()
+=== noise/decorated_method_called_at_load
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/base.py
+class Registry:
+    def __init__(self):
+        self.dtypes = []
+
+    def register(self, dtype):
+        self.dtypes.append(dtype)
+
+
+_registry = Registry()
+
+
+def register_extension_dtype(cls):
+    _registry.register(cls)
+    return cls
+--- pkg/arrays.py
+from pkg.base import register_extension_dtype
+
+
+@register_extension_dtype
+class Dtype:
+    pass
+--- pkg/common.py
+from functools import wraps
+
+
+def defer(name):
+    def wrapper(method):
+        return _defer(method, name)
+
+    return wrapper
+
+
+def _defer(method, name):
+    @wraps(method)
+    def new_method(self, other):
+        return method(self, sanitize(other))
+
+    return new_method
+
+
+def sanitize(value):
+    from pkg.arrays import Dtype
+
+    return Dtype() if value is None else value
+--- pkg/target.py
+from pkg.common import defer
+
+
+class Frame:
+    @defer("__add__")
+    def __add__(self, other):
+        return other
+
+
+EMPTY = Frame().__add__(None)
+=== noise/module_getattr_exporting_from_a_module_that_registers
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def __getattr__(name):
+    if (module := _EXPORTS.get(name)) is None:
+        raise AttributeError(name)
+    return getattr(import_module(module, __name__), name)
+--- pkg/soft/lock.py
+import atexit
+
+atexit.register(print)
+
+
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_exporting_through_a_registering_getattr
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def __getattr__(name):
+    module = _EXPORTS[name]
+    return getattr(import_module(module, __name__), name)
+--- pkg/soft/lock.py
+import atexit
+
+
+def __getattr__(name):
+    atexit.register(print)
+    return name
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_importing_an_absolute_name: return getattr(import_module("pkg.soft.lock"), name)
+=== noise/module_getattr_importing_relatively_to_its_package: return getattr(import_module(".lock", __package__), name)
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+
+def __getattr__(name):
+    $
+--- pkg/soft/lock.py
+import atexit
+
+atexit.register(print)
+
+
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_of_a_plain_module_importing_relatively
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+--- pkg/soft/hub.py
+from importlib import import_module
+
+
+def __getattr__(name):
+    return getattr(import_module("..lock", __name__), name)
+--- pkg/soft/lock.py
+import atexit
+
+atexit.register(print)
+
+
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft.hub import SoftFileLock
+=== noise/module_getattr_caching_in_a_dict
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+_CACHE = {}
+
+
+def __getattr__(name):
+    value = getattr(import_module(_EXPORTS[name], __name__), name)
+    _CACHE[name] = value
+    return value
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_read_only_table_naming_a_module_that_registers
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+from __future__ import annotations
+
+lazy from importlib import import_module
+lazy from types import MappingProxyType
+lazy from typing import Final
+
+_EXPORTS: Final[MappingProxyType[str, str]] = MappingProxyType({
+    "SoftFileLock": "._exclusive",
+    "SoftFileLease": "._lease",
+})
+
+
+def __getattr__(name: str) -> object:
+    if (module := _EXPORTS.get(name)) is None:
+        raise AttributeError(name)
+    return getattr(import_module(module, __name__), name)
+--- pkg/soft/_exclusive.py
+class SoftFileLock:
+    pass
+--- pkg/soft/_lease.py
+import atexit
+
+atexit.register(print)
+
+
+class SoftFileLease:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLease
+=== noise/module_getattr_called_directly_beside_a_module_that_registers
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": "._exclusive", "SoftFileLease": "._lease"}
+
+
+def __getattr__(name):
+    return getattr(import_module(_EXPORTS[name], __name__), name)
+--- pkg/soft/_exclusive.py
+class SoftFileLock:
+    pass
+--- pkg/soft/_lease.py
+import atexit
+
+atexit.register(print)
+
+
+class SoftFileLease:
+    pass
+--- pkg/target.py
+import pkg.soft
+
+LOCK = pkg.soft.__getattr__("SoftFileLock")
+=== noise/module_getattr_defined_twice
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/soft/__init__.py
+import atexit
+import sys
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": "._exclusive"}
+
+if sys.platform == "win32":
+
+    def __getattr__(name):
+        return getattr(import_module(_EXPORTS[name], __name__), name)
+
+else:
+
+    def __getattr__(name):
+        atexit.register(print)
+        return name
+--- pkg/soft/_exclusive.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/initializer_override_calling_super
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/streams.py
+READERS = []
+
+
+class StreamReader:
+    def __init__(self, protocol):
+        self._protocol = protocol
+        READERS.append(self)
+
+
+class EmptyStreamReader(StreamReader):
+    def __init__(self) -> None:
+        super().__init__(None)
+        self._read_eof_chunk = False
+--- pkg/target.py
+from pkg.streams import EmptyStreamReader
+
+EMPTY = EmptyStreamReader()
+=== noise/initializer_override_calling_the_base
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/streams.py
+READERS = []
+
+
+class StreamReader:
+    def __init__(self, protocol):
+        self._protocol = protocol
+        READERS.append(self)
+
+
+class EmptyStreamReader(StreamReader):
+    def __init__(self) -> None:
+        StreamReader.__init__(self, None)
+--- pkg/target.py
+from pkg.streams import EmptyStreamReader
+
+EMPTY = EmptyStreamReader()
+=== noise/initializer_override_under_a_changing_new
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/streams.py
+READERS = []
+
+
+class StreamReader:
+    def __new__(cls, *args):
+        READERS.append(cls)
+        return super().__new__(cls)
+
+
+class EmptyStreamReader(StreamReader):
+    def __init__(self) -> None:
+        self._read_eof_chunk = False
+--- pkg/target.py
+from pkg.streams import EmptyStreamReader
+
+EMPTY = EmptyStreamReader()
+=== noise/initializer_inherited_from_the_base
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/streams.py
+READERS = []
+
+
+class StreamReader:
+    def __init__(self):
+        READERS.append(self)
+
+
+class EmptyStreamReader(StreamReader):
+    pass
+
+
+class EofStreamReader(EmptyStreamReader):
+    def feed_eof(self):
+        return None
+--- pkg/target.py
+from pkg.streams import EofStreamReader
+
+EMPTY = EofStreamReader()
+=== s5/b_init_object_setattr
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+class Holder:
+    pass
+SHARED = Holder()
+class C:
+    def __init__(self):
+        object.__setattr__(SHARED, "x", 1)
+--- pkg/target.py
+from pkg.other import C
+C()
+=== s5/b_instance_attr_store_method
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+class Registry:
+    def __init__(self):
+        self.count = 0
+    def bump(self):
+        self.count = 1
+REG = Registry()
+--- pkg/target.py
+from pkg.other import REG
+REG.bump()
+=== s5/b_self_method_mutates_self_attr
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+class Registry:
+    def __init__(self):
+        self.items = []
+    def add(self, x):
+        self.items = self.items + [x]
+REG = Registry()
+--- pkg/target.py
+from pkg.other import REG
+REG.add(1)
+=== s5/class_getitem
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class Box:
+    def __class_getitem__(cls, item):
+        REG.append(item)
+        return cls
+--- pkg/target.py
+from pkg.other import Box
+X = Box[int]
+=== s5/class_getitem_fn
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Box
+def f():
+    return Box[int]
+--- pkg/other.py
+REG = []
+class Box:
+    def __class_getitem__(cls, item):
+        REG.append(item)
+        return cls
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/descriptor_get
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class D:
+    def __get__(self, obj, owner=None):
+        REG.append(1)
+        return 1
+class C:
+    x = D()
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = INST.x
+=== s5/explicit_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+class C:
+    def __init__(self):
+        self.x = 1
+INST = object.__new__(C)
+--- pkg/reg.py
+class Holder:
+    pass
+SHARED = Holder()
+--- pkg/target.py
+from pkg.other import C
+from pkg.reg import SHARED
+C.__init__(SHARED)
+=== s5/instance_getattr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __getattr__(self, name):
+        REG.append(name)
+        return 1
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = INST.anything
+=== s5/m_inherited_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+class Base:
+    def __init__(self):
+        REG.append(1)
+--- pkg/target.py
+from pkg.other import Base
+class Sub(Base):
+    pass
+Sub()
+=== s5/m_super_init
+reports SMP319:unsafe-function-call,SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+class Base:
+    def __init__(self):
+        REG.append(1)
+--- pkg/target.py
+from pkg.other import Base
+class Sub(Base):
+    def __init__(self):
+        super().__init__()
+Sub()
+=== s5/module_getattr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def __getattr__(name):
+    REG.append(name)
+    return 1
+--- pkg/target.py
+import pkg.other
+X = pkg.other.thing
+=== s5/module_getattr_from
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def __getattr__(name):
+    REG.append(name)
+    return 1
+--- pkg/target.py
+from pkg.other import thing
+=== s5/set_name
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class Field:
+    def __set_name__(self, owner, name):
+        REG.append(name)
+--- pkg/target.py
+from pkg.other import Field
+class Model:
+    x = Field()
+=== s6/b_mod_with_as_target
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+    def __enter__(self):
+        return H()
+    def __exit__(self, *a):
+        return None
+--- pkg/target.py
+import contextlib
+from pkg.other import H
+with contextlib.nullcontext(H()) as h:
+    h.setup()
+=== leak/s_object_setattr_property_setter: object.__setattr__(self, "a", 1)
+=== leak/s_plain_store_property_setter_control: self.a = 1
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+class C:
+    @property
+    def a(self):
+        return 1
+    @a.setter
+    def a(self, value):
+        other.LOG.append("set")
+    def __init__(self):
+        $
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import C
+C()
+=== leak/s_plain_store_descriptor_control: self.a = 1
+=== leak/s_setattr_descriptor: setattr(self, "a", 1)
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Desc
+class C:
+    a = Desc()
+    def __init__(self):
+        $
+--- pkg/other.py
+LOG = []
+class Desc:
+    def __get__(self, obj, owner):
+        return 1
+    def __set__(self, obj, value):
+        LOG.append("set")
+--- pkg/target.py
+from pkg.helper import C
+C()
+=== leak/s_plain_store_setattr_override_control: self.a = 1
+=== leak/s_setattr_override: setattr(self, "a", 1)
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+class C:
+    def __setattr__(self, name, value):
+        other.LOG.append(name)
+        object.__setattr__(self, name, value)
+    def __init__(self):
+        $
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import C
+C()
+=== leak/s_setattr_override_inherited
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Base
+class C(Base):
+    def __init__(self):
+        setattr(self, "a", 1)
+--- pkg/other.py
+LOG = []
+class Base:
+    def __setattr__(self, name, value):
+        LOG.append(name)
+        object.__setattr__(self, name, value)
+--- pkg/target.py
+from pkg.helper import C
+C()
+=== leak/t_dataclasses_fields_getattr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class G:
+    def __getattr__(self, name):
+        LOG.append(name)
+        return {}
+E = G()
+--- pkg/target.py
+import dataclasses
+from pkg.other import E
+dataclasses.fields(E)
+=== leak/t_inspect_iscoroutinefunction_getattr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class G:
+    def __getattr__(self, name):
+        LOG.append(name)
+        raise AttributeError(name)
+E = G()
+--- pkg/target.py
+import inspect
+from pkg.other import E
+inspect.iscoroutinefunction(E)
+=== leak/tf_dataclasses_fields_getattr
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import dataclasses
+from pkg.other import E
+def run():
+    dataclasses.fields(E)
+--- pkg/other.py
+LOG = []
+class G:
+    def __getattr__(self, name):
+        LOG.append(name)
+        return {}
+E = G()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_inspect_iscoroutinefunction_getattr
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import inspect
+from pkg.other import E
+def run():
+    inspect.iscoroutinefunction(E)
+--- pkg/other.py
+LOG = []
+class G:
+    def __getattr__(self, name):
+        LOG.append(name)
+        raise AttributeError(name)
+E = G()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/k_hasattr_getattr: hasattr(E, "x")
+=== leak/m_getattr_default: X = getattr(E, "x", None)
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __getattr__(self, name):
+        LOG.append(name)
+        raise AttributeError(name)
+E = F()
+--- pkg/target.py
+from pkg.other import E
+$
+=== leak/n_getattr_default_module_getattr: X = getattr(other, "missing", None)
+=== leak/n_hasattr_module_getattr: X = hasattr(other, "missing")
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+def __getattr__(name):
+    LOG.append(name)
+    raise AttributeError(name)
+--- pkg/target.py
+from pkg import other
+$
+=== gap/hook_metaclass_call
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+
+
+class Meta(type):
+    def __call__(cls, *args):
+        LOG.append(1)
+        return super().__call__(*args)
+--- pkg/target.py
+from pkg import other
+
+
+class C(metaclass=other.Meta):
+    pass
+
+
+INST = C()
+
+=== gap/m_descriptor
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+
+
+class C:
+    pass
+
+
+class D:
+    def __get__(self, obj, owner):
+        LOG.append(1)
+        return 1
+
+
+C.attr = D()
+
+
+INST = C()
+--- pkg/target.py
+from pkg import other
+VALUE = other.C.attr
+
+=== gap/leak_d_dunder_init
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+class C:
+    @deco
+    def __init__(self):
+        pass
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import C
+C()
+
+=== gap/leak_e_strenum_getattribute
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.StrEnum):
+    RED = "r"
+    def __getattribute__(self, attr):
+        LOG.append(attr)
+        return super().__getattribute__(attr)
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.upper()
+
+=== gap/leak_s_object_setattr_value_call: object.__setattr__(self, "a", make())
+=== gap/leak_s_setattr_value_call: setattr(self, "a", make())
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import make
+class C:
+    def __init__(self):
+        $
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return 1
+--- pkg/target.py
+from pkg.helper import C
+C()
+
+=== gap/leak_s_plain_store_shared_instance_init_control: self.a = 1
+=== gap/leak_s_setattr_shared_instance_init: setattr(self, "a", 1)
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __init__(self):
+        $
+INST = C()
+INST.a = 0
+--- pkg/target.py
+from pkg.other import INST
+INST.__init__()
+
+=== gap/leak_s_setattr_shared_instance_unbound_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __init__(self):
+        setattr(self, "a", 1)
+INST = C()
+INST.a = 0
+--- pkg/target.py
+from pkg.other import C, INST
+C.__init__(INST)
+
+=== gap/leak_s_setattr_value_dunder
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+class C:
+    def __init__(self):
+        setattr(self, "a", {E})
+--- pkg/other.py
+LOG = []
+class V:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = V()
+--- pkg/target.py
+from pkg.helper import C
+C()
+
+=== gap/leak_s_setattr_value_mutation
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import REGISTRY
+class C:
+    def __init__(self):
+        setattr(self, "a", REGISTRY.append(1))
+--- pkg/other.py
+LOG = []
+REGISTRY = []
+--- pkg/target.py
+from pkg.helper import C
+C()
+
+=== gap/leak_v_class_rebind_in_branch
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import sys
+import types
+from pkg import other
+if sys.version_info >= (3, 12):
+    Frozen = other.Proxy
+else:
+    Frozen = types.MappingProxyType
+--- pkg/other.py
+LOG = []
+class Proxy:
+    def __init__(self, *args):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.helper import Frozen
+Frozen({})
+
+=== gap/leak_v_older_branch_shadow
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import sys
+from pkg.other import Proxy
+if sys.version_info < (3, 9):
+    from types import MappingProxyType as Proxy
+--- pkg/other.py
+LOG = []
+class Proxy:
+    def __init__(self, *args):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.helper import Proxy
+Proxy({})
+
+=== gap/leak_v_typechecking_else
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from typing import TYPE_CHECKING
+if not TYPE_CHECKING:
+    from pkg.other import Proxy
+else:
+    from types import MappingProxyType as Proxy
+--- pkg/other.py
+LOG = []
+class Proxy:
+    def __init__(self, *args):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.helper import Proxy
+Proxy({})
+
+=== gap/leak_y_generic_alias_call_setattr
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import typing
+LOG = []
+T = typing.TypeVar("T")
+class G(typing.Generic[T]):
+    def __setattr__(self, name, value):
+        LOG.append(name)
+        object.__setattr__(self, name, value)
+--- pkg/target.py
+from pkg.other import G
+G[int]()
+
+=== gap/leak_y_te_generic_subclass_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import typing_extensions
+LOG = []
+T = typing_extensions.TypeVar("T")
+class G(typing_extensions.Generic[T]):
+    def __init__(self):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.other import G
+G()
+
+=== gap/leak_y_te_protocol_subclass_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import typing_extensions
+LOG = []
+class P(typing_extensions.Protocol):
+    def __init__(self):
+        LOG.append("init")
+class Impl(P):
+    pass
+--- pkg/target.py
+from pkg.other import Impl
+Impl()
+
+=== gap/noise2_stored_callable_argument
+reports SMP319:unsafe-function-call
+--- pkg/index.py
+OPEN: list[object] = []
+
+
+class IndexA:
+    def __init__(self, session: object) -> None:
+        OPEN.append(session)
+--- pkg/table.py
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from pkg.index import IndexA
+
+
+@dataclass(frozen=True)
+class Kind:
+    registry: Callable[[object], IndexA]
+
+
+def ecosystem_table() -> dict[str, Kind]:
+    return {"python": Kind(registry=lambda session: IndexA(session))}
+--- pkg/target.py
+from pkg.table import ecosystem_table
+
+ECOSYSTEMS = ecosystem_table()
+
+=== gap/holes_k_class_descriptor_get
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Desc:
+    def __get__(self, obj, owner):
+        LOG.append("get")
+        return 1
+class C:
+    attr = Desc()
+--- pkg/target.py
+from pkg.other import C
+X = C.attr
+
+=== gap/holes_k_isinstance_meta
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Meta(type):
+    def __instancecheck__(cls, obj):
+        LOG.append("check")
+        return False
+class C(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.other import C
+isinstance(1, C)
+
+=== gap/holes_k_issubclass_meta
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Meta(type):
+    def __subclasscheck__(cls, sub):
+        LOG.append("check")
+        return False
+class C(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.other import C
+issubclass(int, C)
+
+=== gap/holes_k_module_getattr_attr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+def __getattr__(name):
+    LOG.append(name)
+    return 1
+--- pkg/target.py
+from pkg import other
+Y = other.X
+
+=== gap/holes_k_with_enter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class CM:
+    def __enter__(self):
+        LOG.append("enter")
+    def __exit__(self, *a):
+        return False
+MANAGER = CM()
+--- pkg/target.py
+from pkg.other import MANAGER
+with MANAGER:
+    pass
+
+=== gap/holes_m_dataclass_default_descriptor
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Desc:
+    def __get__(self, obj, owner):
+        LOG.append("get")
+        return 0
+--- pkg/target.py
+import dataclasses
+from pkg.other import Desc
+@dataclasses.dataclass
+class D:
+    x: int = Desc()
+
+=== gap/holes_m_typing_cast_project
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class Box:
+    def __class_getitem__(cls, key):
+        LOG.append("cgi")
+        return cls
+--- pkg/target.py
+import typing
+from pkg.other import Box
+X = typing.cast("Box[int]", 1)
+Y = typing.cast(Box[int], 1)

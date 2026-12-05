@@ -1,0 +1,1138 @@
+=== noise/functions_forwarding_to_each_other
+reports SMP318:process-call; by default SMP318:process-call
+--- pkg/target.py
+import atexit
+
+
+def ping(count):
+    return pong(count)
+
+
+def pong(count):
+    return ping(count)
+
+
+def start():
+    ping(1)
+    atexit.register(print)
+
+
+start()
+=== s3/metapath
+reports SMP318:process-call,SMP318:process-call,SMP318:process-call
+--- pkg/target.py
+import sys
+import warnings
+
+sys.meta_path.insert(0, object())
+warnings.filters.insert(0, ("ignore", None, Warning, None, 0))
+with warnings.catch_warnings():
+    pass
+warnings.simplefilter("ignore")
+=== s3/own_load2
+reports SMP318:imported-module-assignment
+--- main.py
+lazy import pkg.side
+--- pkg/side.py
+import os
+
+
+def _setup():
+    os.environ["X"] = "1"
+
+
+_setup()
+=== s4/own_plain_decorator_control
+reports SMP318:process-call
+--- pkg/target.py
+import atexit
+
+
+def on_exit(function):
+    atexit.register(function)
+    return function
+
+
+@on_exit
+def bye():
+    pass
+=== s4/own_warnings_control
+reports SMP318:process-call
+--- pkg/target.py
+import warnings
+
+
+def quiet():
+    warnings.simplefilter("ignore")
+
+
+quiet()
+=== s5/e_alias_var_method
+reports SMP318:process-call
+--- pkg/target.py
+import os
+e = os.environ
+e.setdefault("X", "1")
+=== s5/e_atexit_alias
+reports SMP318:process-call
+--- pkg/target.py
+import atexit
+reg = atexit.register
+reg(print)
+=== s5/e_atexit_from_as
+reports SMP318:process-call
+--- pkg/target.py
+from atexit import register as r
+r(print)
+=== s5/e_augassign
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+os.environ["PATH"] += ":/x"
+=== s5/e_builtins_import: builtins.__import__ = lambda *a, **k: None
+=== s5/e_builtins_setattr: setattr(builtins, "__import__", None)
+reports SMP318:builtins-import-override
+--- pkg/target.py
+import builtins
+$
+=== s5/e_comprehension: [os.environ.setdefault(k, "1") for k in ["A"]]
+=== s5/e_ifexp: X = os.environ.setdefault("A", "1") if True else None
+reports SMP318:process-call
+--- pkg/target.py
+import os
+$
+=== s5/e_for
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+for k in ["A"]:
+    os.environ[k] = "1"
+=== s5/e_from_import
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+from os import environ
+environ["X"] = "1"
+=== s5/e_from_import_update
+reports SMP318:process-call
+--- pkg/target.py
+from os import environ as env
+env.update(X="1")
+=== s5/e_import_as
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os as o
+o.environ["X"] = "1"
+=== s5/e_name_main_or: if __name__ == "__main__" or True:
+=== s5/e_own_class_body: class C:
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+$
+    os.environ["X"] = "1"
+=== s5/e_own_deco
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+def deco(fn):
+    os.environ["X"] = "1"
+    return fn
+@deco
+def g():
+    pass
+=== s5/e_own_default
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+def setup():
+    os.environ["X"] = "1"
+def g(x=setup()):
+    pass
+=== s5/e_own_fn_local_alias
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+def setup():
+    env = os.environ
+    env["X"] = "1"
+setup()
+=== s5/e_own_fn_local_from_import
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+def setup():
+    from os import environ
+    environ["X"] = "1"
+setup()
+=== s5/e_own_fn_local_import
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+def setup():
+    import os
+    os.environ["X"] = "1"
+setup()
+=== s5/e_own_fn_shadow_param
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+def setup(os=os):
+    os.environ["X"] = "1"
+setup()
+=== s5/e_own_iter
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+class It:
+    def __iter__(self):
+        os.environ["X"] = "1"
+        return iter(())
+for _ in It():
+    pass
+=== s5/e_own_post_init
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os, dataclasses
+@dataclasses.dataclass
+class D:
+    def __post_init__(self):
+        os.environ["X"] = "1"
+D()
+=== s5/e_own_recursive
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+def a(n):
+    if n:
+        b(n - 1)
+def b(n):
+    os.environ["X"] = "1"
+    a(n)
+a(1)
+=== s5/e_own_with
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+class Ctx:
+    def __enter__(self):
+        os.environ["X"] = "1"
+    def __exit__(self, *a):
+        pass
+with Ctx():
+    pass
+=== s5/e_putenv_alias_module
+reports SMP318:process-call
+--- pkg/target.py
+import os as _os
+_os.putenv("X", "1")
+=== s5/e_signal_from
+reports SMP318:process-call
+--- pkg/target.py
+from signal import signal, SIGTERM
+signal(SIGTERM, lambda *a: None)
+=== s5/e_sysmodules_alias
+reports SMP318:sys-modules-access,SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+m = sys.modules
+m["fake"] = sys
+=== s5/e_sysmodules_get
+reports SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+sys.modules.setdefault("fake", sys)
+=== s5/e_syspath_alias
+reports SMP318:process-call
+--- pkg/target.py
+import sys
+p = sys.path
+p.insert(0, "/x")
+=== s5/e_syspath_aug: sys.path += ["/x"]
+=== s5/e_syspath_slice: sys.path[:0] = ["/x"]
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import sys
+$
+=== s5/e_syspath_from
+reports SMP318:process-call
+--- pkg/target.py
+from sys import path
+path.insert(0, "/x")
+=== s5/e_thread_alias
+reports SMP318:process-call
+--- pkg/target.py
+import threading
+t = threading.Thread(target=print)
+t.start()
+=== s5/e_try
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import os
+try:
+    os.environ["X"] = "1"
+except KeyError:
+    pass
+=== s5/e_warnings_catch_record_escape
+reports SMP318:process-call
+--- pkg/target.py
+import warnings
+cm = warnings.catch_warnings()
+cm.__enter__()
+warnings.simplefilter("ignore")
+=== s5/e_warnings_inside_catch_fn
+reports SMP318:process-call
+--- pkg/target.py
+import warnings
+def quiet():
+    warnings.simplefilter("ignore")
+with warnings.catch_warnings():
+    pass
+quiet()
+=== s5/e_with
+reports SMP318:process-call
+--- pkg/target.py
+import os, contextlib
+with contextlib.suppress(KeyError):
+    os.environ.pop("X")
+=== s5/m_alias_append
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = []
+--- pkg/target.py
+from pkg.reg import HANDLERS
+h = HANDLERS
+h.append(1)
+=== s5/m_alias_module
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = {}
+--- pkg/target.py
+import pkg.reg as r
+r.HANDLERS["x"] = 1
+=== s5/m_alias_setitem
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = {}
+--- pkg/target.py
+from pkg.reg import HANDLERS
+h = HANDLERS
+h["x"] = 1
+=== s5/m_dict_setitem_imported: HANDLERS["x"] = 1
+=== s5/m_dict_update_imported: HANDLERS.update(x=1)
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = {}
+--- pkg/target.py
+from pkg.reg import HANDLERS
+$
+=== s5/m_list_append_imported
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = []
+--- pkg/target.py
+from pkg.reg import HANDLERS
+def on_start():
+    pass
+HANDLERS.append(on_start)
+=== s5/m_module_attr_append
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+HANDLERS = []
+--- pkg/target.py
+import pkg.reg
+pkg.reg.HANDLERS.append(1)
+=== s5/m_unpack_alias
+reports SMP318:imported-module-assignment
+--- pkg/reg.py
+A = {}
+B = {}
+--- pkg/target.py
+from pkg.reg import A, B
+a, b = A, B
+a["x"] = 1
+=== s6/b_mod_setattr_module
+reports SMP318:imported-module-assignment,SMP319:unknown-function-call
+--- pkg/other.py
+import sys
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+setattr(sys.modules[__name__], "INST", H())
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== leak/t_te_deprecated_applied_to_other
+reports SMP318:imported-var-argument
+--- pkg/other.py
+LOG = []
+def f():
+    pass
+--- pkg/target.py
+import typing_extensions
+from pkg.other import f
+typing_extensions.deprecated("old")(f)
+=== leak/m_literal_mutated_by_helper
+reports SMP318:imported-module-assignment,SMP319:unknown-object
+--- pkg/helper.py
+from pkg.other import NAMES, Evil
+NAMES["k"] = Evil()
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": "a"}
+--- pkg/target.py
+import pkg.helper
+from pkg.other import NAMES
+NAMES["k"].upper()
+=== leak/m_registry_empty_dict_store_other_module
+reports SMP318:imported-module-assignment,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+--- pkg/registry.py
+HANDLERS = {}
+--- pkg/setup.py
+from pkg.registry import HANDLERS
+from pkg.other import Handler
+HANDLERS["x"] = Handler()
+--- pkg/target.py
+import pkg.setup
+from pkg.registry import HANDLERS
+HANDLERS["x"].run()
+=== leak/n_registry_mutated_in_target_module_function
+reports SMP318:imported-module-assignment,SMP319:unknown-object,SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import HOOKS, go
+def install():
+    HOOKS.append(go)
+install()
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HOOKS = []
+--- pkg/target.py
+import pkg.helper
+from pkg.other import HOOKS
+HOOKS[0]()
+=== leak/p_weakref_finalize_callback
+reports SMP318:process-call
+--- pkg/other.py
+LOG = []
+class F:
+    pass
+E = F()
+def cb():
+    LOG.append("cb")
+--- pkg/target.py
+import weakref
+from pkg.other import E, cb
+weakref.finalize(E, cb)()
+=== gap/ima_for_target
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import json
+for json.custom in (1,):
+    pass
+
+=== gap/smod_in_function_called
+reports SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+
+
+def find():
+    return sys.modules.get("json")
+
+
+FOUND = find()
+
+=== gap/subc_comprehension: KNOWN = {c.__name__: c for c in Base.__subclasses__()}
+=== gap/kinds_subclasses_access_1: REGISTRY = {cls.__name__: cls for cls in Base.__subclasses__()}
+reports SMP318:subclasses-access
+--- pkg/target.py
+class Base:
+    pass
+
+
+$
+
+=== gap/proc_codecs
+reports SMP318:process-call
+--- pkg/target.py
+import codecs
+codecs.register(lambda name: None)
+
+=== gap/proc_copyreg
+reports SMP318:process-call
+--- pkg/target.py
+import copyreg
+copyreg.pickle(complex, lambda c: (complex, (c.real, c.imag)))
+
+=== gap/proc_logging_capturewarnings
+reports SMP318:process-call
+--- pkg/target.py
+import logging
+logging.captureWarnings(True)
+
+=== gap/proc_os_environ_clear: os.environ.clear()
+=== gap/proc_os_environ_popitem: os.environ.popitem()
+=== gap/proc_os_environ_delitem_dunder: os.environ.__delitem__("K")
+reports SMP318:process-call
+--- pkg/target.py
+import os
+$
+
+=== gap/proc_sys_setprofile: sys.setprofile(None)
+=== gap/proc_sys_settrace: sys.settrace(None)
+reports SMP318:process-call
+--- pkg/target.py
+import sys
+$
+
+=== gap/proc_warnings_filters_append
+reports SMP318:process-call
+--- pkg/target.py
+import warnings
+warnings.filters.append(("ignore", None, Warning, None, 0))
+
+=== gap/kinds_builtins_import_override_1
+reports SMP318:builtins-import-override
+--- pkg/target.py
+import builtins
+
+
+def hook(name, *args, **kwargs):
+    return name
+
+
+builtins.__import__ = hook
+
+=== gap/kinds_builtins_import_override_2
+reports SMP320:builtins-import-override
+--- pkg/dep.py
+VALUE = 1
+--- pkg/target.py
+import builtins
+
+lazy import pkg.dep
+
+_real = builtins.__import__
+
+
+def hook(name, *args, **kwargs):
+    pkg.dep.VALUE
+    return _real(name, *args, **kwargs)
+
+
+def install():
+    builtins.__import__ = hook
+
+=== gap/kinds_custom_finalizer_3
+reports SMP320:custom-finalizer
+--- pkg/dep.py
+VALUE = 1
+--- pkg/target.py
+lazy import pkg.dep
+
+
+class Handle:
+    def __del__(self):
+        print(pkg.dep.VALUE)
+
+=== gap/kinds_exec_call_3
+reports SMP318:exec-call
+--- pkg/target.py
+source = "1 + 1"
+VALUE = eval(source)
+
+=== gap/kinds_exec_call_4
+reports SMP320:exec-call
+--- pkg/dep.py
+VALUE = 1
+--- pkg/target.py
+lazy import pkg.dep
+
+
+def run(code):
+    exec(code)
+
+=== gap/kinds_imported_module_assignment_1
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import json
+
+json.custom = 1
+
+=== gap/kinds_imported_module_assignment_3
+reports SMP318:imported-module-assignment
+--- pkg/target.py
+import json
+
+
+class Config:
+    json.custom = 1
+
+=== gap/kinds_names_only_in_stub_1
+reports SMP318:names-only-in-stub
+--- pkg/native.py
+VALUE = 1
+--- pkg/target.py
+import pkg.native  # noqa: F401
+--- pkg/target.pyi
+def find_root() -> str: ...
+
+class NotFound(Exception): ...
+
+=== gap/kinds_prohibited_call_3
+reports SMP318:prohibited-call
+--- pkg/target.py
+json = __import__("json")
+
+=== gap/kinds_sys_modules_access_5
+reports SMP320:sys-modules-access
+--- pkg/dep.py
+VALUE = 1
+--- pkg/target.py
+import sys
+
+lazy import pkg.dep
+
+
+def lookup():
+    return sys.modules["pkg.dep"]
+
+=== gap/sys_modules_other_item
+reports SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+
+try:
+    OTHER = sys.modules["other.module"]
+except KeyError:
+    OTHER = None
+
+=== gap/sys_modules_bound_and_searched
+reports SMP318:sys-modules-access,SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+
+MODULES = sys.modules
+LOADED = "json" in sys.modules
+
+=== gap/kinds_unhandled_exception_2
+reports SMP318:unhandled-exception
+--- pkg/target.py
+try:
+    raise ValueError("unsupported")
+except TypeError:
+    pass
+
+=== gap/own_method_that_raises
+reports SMP318:unhandled-exception
+--- pkg/target.py
+class Widget:
+    def render(self):
+        raise RuntimeError("no")
+
+
+Widget().render()
+
+=== gap/samples_miss_global_rng_consumed
+reports SMP318:shared-random
+--- pkg/target.py
+from itertools import count
+from random import getrandbits
+
+_id_generator = count(getrandbits(24))
+
+=== gap/samples_namespace_dir_breaks_holding_package
+reports SMP318:process-call
+--- main.py
+import pkg.tests.test_target
+--- pkg/__init__.py
+import warnings
+
+warnings.filterwarnings("ignore", message="size changed")
+--- pkg/tests/test_target.py
+lazy import pkg
+
+
+def test_version():
+    assert pkg
+
+=== gap/samples_registry_update_via_method_call
+reports SMP318:imported-module-assignment
+--- pkg/registry.py
+names_map = {}
+--- pkg/target.py
+from pkg import registry
+
+registry.names_map.update({"1.2.840": "Hash"})
+
+=== gap/samples_sys_modules_read_of_own_entry
+reports SMP318:sys-modules-access,SMP318:sys-modules-access
+--- pkg/target.py
+import sys
+
+
+def define(cls):
+    namespace = {}
+    if cls.__module__ in sys.modules:
+        namespace.update(sys.modules[cls.__module__].__dict__)
+    cls.__namespace__ = namespace
+    return cls
+
+
+@define
+class Validator:
+    pass
+=== gap/leak_l_encode_codec_search
+reports SMP318:process-call
+--- pkg/other.py
+import codecs
+LOG = []
+def search(name):
+    if name == "pkgcodec":
+        LOG.append("search")
+    return None
+codecs.register(search)
+TEXT = "x"
+--- pkg/target.py
+from pkg.other import TEXT
+try:
+    TEXT.encode("pkgcodec")
+except LookupError:
+    pass
+
+=== gap/leak_lf_encode_codec_search
+reports SMP318:process-call
+--- pkg/helper.py
+import pkg.other
+TEXT = "x"
+def run():
+    try:
+        TEXT.encode("pkgcodec")
+    except LookupError:
+        pass
+--- pkg/other.py
+import codecs
+LOG = []
+def search(name):
+    if name == "pkgcodec":
+        LOG.append("search")
+    return None
+codecs.register(search)
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_t_thread_start
+reports SMP318:process-call
+--- pkg/other.py
+LOG = []
+def work():
+    LOG.append("work")
+--- pkg/target.py
+import threading
+from pkg.other import work
+T = threading.Thread(target=work)
+T.start()
+T.join()
+
+=== gap/leak_tf_l_encode_codec_search
+reports SMP318:process-call,SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import TEXT
+def run():
+    try:
+        TEXT.encode("pkgcodec")
+    except LookupError:
+        pass
+--- pkg/other.py
+import codecs
+LOG = []
+def search(name):
+    if name == "pkgcodec":
+        LOG.append("search")
+    return None
+codecs.register(search)
+TEXT = "x"
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_getattr_star_attr
+reports SMP318:prohibited-call
+--- pkg/other.py
+LOG = []
+class C:
+    @property
+    def p(self):
+        LOG.append("p")
+        return 1
+INST = C.__new__(C)
+NAME = "p"
+--- pkg/target.py
+from pkg.other import INST, NAME
+getattr(INST, NAME)
+
+=== gap/leak_z_dict_literal_setdefault_control
+reports SMP318:imported-module-assignment
+--- pkg/other.py
+REGISTRY = {"x": []}
+--- pkg/target.py
+from pkg.other import REGISTRY
+REGISTRY.setdefault("x", []).append(1)
+
+=== gap/noise2_except_variable
+reports SMP318:unhandled-exception,SMP319:unknown-object
+--- pkg/_core.py
+VERSION = "1.0"
+--- pkg/target.py
+import warnings
+
+from pkg._core import VERSION
+
+try:
+    from pkg import _native as core
+
+    if VERSION != getattr(core, "VERSION", None):
+        raise ImportError("The extension was built for another version")
+except ImportError as v:
+    if str(v).startswith("The extension"):
+        warnings.warn(str(v), RuntimeWarning)
+    raise
+
+=== gap/holes_k_lazy_from_effectful
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import X
+Y = X + 1
+
+=== gap/holes_k_lazy_name_decorator
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+def deco(f):
+    return f
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import deco
+@deco
+def f():
+    pass
+
+=== gap/holes_k_lazy_name_globals_read
+reports SMP318:imported-module-assignment,SMP320:namespace-dict-access
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import X
+Y = globals()["X"]
+
+=== gap/holes_k_lazy_name_in_class_body
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import X
+class C:
+    y = X
+
+=== gap/holes_k_lazy_name_in_default
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+X = 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import X
+def f(y=X):
+    return y
+
+=== gap/holes_k_lazy_name_isinstance
+reports SMP318:imported-module-assignment
+--- pkg/effectful.py
+from pkg import other
+other.LOG.append("loaded")
+class Base:
+    pass
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+lazy from pkg.effectful import Base
+isinstance(1, Base)
+
+=== gap/holes_k_rebound_dunder_dict_module: other.__dict__.update(NAME=other.Evil())
+=== gap/holes_k_rebound_setattr_module: setattr(other, "NAME", other.Evil())
+=== gap/holes_k_rebound_vars_module: vars(other)["NAME"] = other.Evil()
+reports SMP318:imported-module-assignment,SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg import other
+$
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+--- pkg/target.py
+import pkg.helper
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_except_as
+reports SMP318:unhandled-exception,SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil(Exception):
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+try:
+    raise Evil()
+except Evil as caught:
+    NAME = caught
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_sys_modules
+reports SMP318:sys-modules-access
+--- pkg/helper.py
+import sys
+import pkg.other
+sys.modules["pkg.other"].NAME = sys.modules["pkg.other"].Evil()
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+--- pkg/target.py
+import pkg.helper
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_n_setattr_sys_modules_self
+reports SMP318:imported-module-assignment
+--- pkg/other.py
+import sys
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+setattr(sys.modules[__name__], "NAME", Evil())
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_p_abc_register
+reports SMP318:imported-module-assignment
+--- pkg/other.py
+import abc
+LOG = []
+class Meta(abc.ABCMeta):
+    def register(cls, sub):
+        LOG.append("register")
+        return sub
+class Base(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.other import Base
+Base.register(int)
+
+=== gap/holes_p_functools_total_ordering
+reports SMP318:imported-var-argument
+--- pkg/other.py
+LOG = []
+class Meta(type):
+    def __getattribute__(cls, name):
+        LOG.append(name)
+        return type.__getattribute__(cls, name)
+class C(metaclass=Meta):
+    def __lt__(self, other):
+        return True
+    def __eq__(self, other):
+        return True
+--- pkg/target.py
+import functools
+from pkg.other import C
+functools.total_ordering(C)
+
+=== gap/package_not_read_at_load
+reports SMP318:imported-module-assignment,SMP318:imported-module-assignment
+--- pkg/annotated.py
+lazy from . import helper
+
+count: helper.value = 1
+
+
+def size(item: helper.value) -> helper.value:
+    return item
+--- pkg/checking.py
+lazy from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .helper import value
+--- pkg/heavy.py
+lazy import os
+
+os.environ["HEAVY_LOADED"] = "1"
+value = int
+--- pkg/helper.py
+lazy from .heavy import value
+--- pkg/inside.py
+lazy from . import helper
+
+
+def convert(item):
+    from .helper import value
+
+    return value(item) + helper.value(item)
+
+
+class Box:
+    def open(self):
+        return helper.value
+--- pkg/proxy.py
+lazy from .helper import value
+
+ALIAS = value
+--- pkg/user.py
+lazy from . import annotated
+lazy from . import checking
+lazy from . import inside
+lazy from . import proxy
+
+
+def run():
+    return annotated, checking, inside, proxy
+
+=== gap/package_self_binding
+reports SMP318:imported-module-assignment
+--- pkg/__init__.py
+lazy import os
+lazy from pkg import plotting
+
+os.environ["PKG_LOADED"] = "1"
+--- pkg/core.py
+lazy import pkg.plotting
+
+
+class Frame:
+    plot = pkg.plotting.Accessor
+--- pkg/plotting.py
+Accessor = object
+--- pkg/user.py
+lazy from pkg.core import Frame
+
+
+def build():
+    return Frame()
+
+=== gap/package_sibling_duplicate
+reports SMP318:imported-module-assignment,SMP318:imported-module-assignment,SMP318:imported-module-assignment
+--- pkg/__init__.py
+lazy from .base import Thing
+--- pkg/base.py
+lazy from . import helper
+lazy from .heavy import Thing
+
+VALUE = helper.value
+--- pkg/heavy.py
+lazy import os
+
+os.environ["HEAVY_LOADED"] = "1"
+Thing = object
+value = 1
+--- pkg/helper.py
+lazy from .heavy import value
+=== culprit/backend_set_in_compiled_code
+reports SMP318:process-call,SMP319:unknown-function-call; by default SMP318:process-call
+--- main.py
+import pkg.fft
+--- pkg/fft/__init__.py
+lazy from ._backend import set_backend
+--- pkg/fft/_backend.py
+from pkg._lib._backend import set_global_backend
+
+
+def set_backend(name):
+    return name
+
+
+set_global_backend("pkg", try_last=True)
+--- pkg/_lib/__init__.py
+--- pkg/_lib/_backend.py
+import copyreg
+
+from . import _uarray
+
+
+def pickle_state(state):
+    return _uarray._BackendState, ()
+
+
+copyreg.pickle(_uarray._BackendState, pickle_state)
+
+
+def set_global_backend(backend, coerce=False, only=False, *, try_last=False):
+    _uarray.set_global_backend(backend, coerce, only, try_last)
+--- pkg/_lib/_uarray.pyi
+class _BackendState: ...
+
+def set_global_backend(backend: object, coerce: bool, only: bool, try_last: bool) -> None: ...
+=== culprit/context_class_on_a_conditional_base
+reports SMP319:unknown-base,SMP320:implicit-submodule; by default SMP320:implicit-submodule
+--- main.py
+import pkg
+--- pkg/__init__.py
+import sys as _sys
+
+lazy from ._api import SSLContext, inject_into_ssl
+
+del _api, _sys
+--- pkg/_ssl_constants.py
+import ssl
+import sys
+
+_original_SSLContext = ssl.SSLContext
+_truststore_SSLContext_super_class: type
+
+if sys.implementation.name == "cpython":
+    _truststore_SSLContext_super_class = _original_SSLContext
+else:
+    _truststore_SSLContext_super_class = object
+--- pkg/_api.py
+from ._ssl_constants import _truststore_SSLContext_super_class
+
+
+def inject_into_ssl():
+    pass
+
+
+class SSLContext(_truststore_SSLContext_super_class):
+    pass

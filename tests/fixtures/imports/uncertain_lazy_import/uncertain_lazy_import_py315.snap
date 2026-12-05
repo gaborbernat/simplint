@@ -1,0 +1,6 @@
+---
+source: tests/common/mod.rs
+expression: "lint_fixture(rule, fixture, target_version)"
+---
+1:13 SMP319 `uncertain_lazy_import_pkg.handlers` runs code of other project modules not proven harmless while it loads, which this lazy import defers to its first use: `uncertain_lazy_import_pkg.registry.register` (decorator at `uncertain_lazy_import_pkg/handlers.py:4`; changes `uncertain_lazy_import_pkg.registry.HANDLERS`) `ignore:uncertain_lazy_import_pkg.registry.register:unsafe-decorator-call:uncertain_lazy_import_pkg.handlers`; accept all with `ignore::SMP319:uncertain_lazy_import_pkg.handlers`
+2:13 SMP319 `uncertain_lazy_import_pkg.plugins` runs code of other project modules not proven harmless while it loads, which this lazy import defers to its first use: `uncertain_lazy_import_pkg.registry.Plugin.__init_subclass__` (subclass-hook at `uncertain_lazy_import_pkg/plugins.py:4`; changes `uncertain_lazy_import_pkg.registry.HANDLERS`) `ignore:uncertain_lazy_import_pkg.registry.Plugin.__init_subclass__:init-subclass:uncertain_lazy_import_pkg.plugins`; accept all with `ignore::SMP319:uncertain_lazy_import_pkg.plugins`

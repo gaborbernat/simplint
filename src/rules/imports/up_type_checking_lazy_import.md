@@ -64,10 +64,10 @@ def first(values: Sequence[int]) -> int:
 
 ### Active on
 
-- **`if TYPE_CHECKING:` (or
-  [`typing.TYPE_CHECKING`](https://docs.python.org/3/library/typing.html#typing.TYPE_CHECKING)) at module level**, with
-  a body of `import` and `from ... import` statements only and no `else` or `elif`. The report sits on the condition.
-  The fix is unsafe because reading a name at runtime may now load its module and expose an import error or cycle.
+- **`if TYPE_CHECKING:` at module level**, by any alias of
+  [`typing.TYPE_CHECKING`](https://docs.python.org/3/library/typing.html#typing.TYPE_CHECKING) or the
+  `typing_extensions` copy. The report sits on the condition. The fix is unsafe because reading a name at runtime may
+  now load its module and expose an import error or cycle.
 
   ```toml config
   [project]
@@ -131,8 +131,7 @@ def first(values: Sequence[int]) -> int:
       from os import *
   ```
 
-- **Nested blocks**. The rule checks only guards directly in the module body. Python forbids `lazy` inside functions and
-  `try` bodies.
+- **Nested blocks**: Python forbids `lazy` inside functions and `try` bodies.
 
   ```toml config
   [project]
@@ -154,7 +153,8 @@ def first(values: Sequence[int]) -> int:
 
 The fix moves each import out of the guard and adds `lazy` where needed. It also removes a standalone
 `from typing import TYPE_CHECKING` if this guard was its only use. Imports of `_typeshed` get no fix because that module
-is for type checkers. Comments inside the block, an inline body or imports that share a line also prevent the fix.
+is for type checkers. Comments inside the block, an inline body or imports that share a line also prevent the fix, as
+does an import [`side-effect-lazy-import`](SMP318.html) or [`order-dependent-lazy-import`](SMP320.html) would report.
 
 ```toml config
 [project]

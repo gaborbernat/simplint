@@ -1,30 +1,31 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::project::environment::{Lookup, locate};
+use crate::settings::Python;
 use crate::settings::metadata::canonical_name;
 
-// The modules each of the given distributions installs, as the project's environment records them: the active
-// `VIRTUAL_ENV`, else the first `.venv` among `dirs`. Only the listed distributions are read, so a large environment
-// costs a directory listing.
-pub(super) fn installed_modules(dirs: &[&Path], distributions: &FxHashSet<String>) -> FxHashMap<String, Vec<String>> {
-    let Some(environment) = std::env::var_os("VIRTUAL_ENV")
-        .map(PathBuf::from)
-        .into_iter()
-        .chain(dirs.iter().map(|dir| dir.join(".venv")))
-        .find(|environment| environment.join("pyvenv.cfg").is_file())
+// The modules each of the given distributions installs, as the project's environment records them. Only the listed
+// distributions are read, so a large environment costs a directory listing, and a project that lists none looks for no
+// environment. A setting that names no environment fails only the runs that read installed modules for lazy imports, so
+// here it, like a broken environment, leaves each distribution matched by name. ty resolves only a relative path an
+// environment variable holds against the directory it is given, and an activation sets an absolute one.
+pub(super) fn installed_modules(
+    python: Option<&Python>,
+    root: &Path,
+    distributions: &FxHashSet<String>,
+) -> FxHashMap<String, Vec<String>> {
+    let Some(Lookup::Found(environment)) =
+        python.filter(|_| !distributions.is_empty()).map(|python| locate(python, root, root))
     else {
         return FxHashMap::default();
     };
-    // POSIX environments keep packages under `lib/pythonX.Y/site-packages`, Windows ones under `Lib/site-packages`.
-    std::fs::read_dir(environment.join("lib"))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|entry| entry.path().join("site-packages"))
-        .chain([environment.join("Lib").join("site-packages")])
-        .filter_map(|site_packages| std::fs::read_dir(site_packages).ok())
+    environment
+        .site_packages()
+        .iter()
+        .filter_map(|site_packages| std::fs::read_dir(site_packages.as_std_path()).ok())
         .flatten()
         .filter_map(Result::ok)
         .filter_map(|entry| {

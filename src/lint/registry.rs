@@ -171,6 +171,7 @@ pub(crate) enum Read {
     SiblingInit,
     Documentation,
     WorkingDirectory,
+    Environment,
     Part(Parts),
 }
 
@@ -203,6 +204,9 @@ macro_rules! read {
     };
     (working_directory) => {
         Read::WorkingDirectory
+    };
+    (environment) => {
+        Read::Environment
     };
     ($part:ident) => {
         Read::Part(Parts::$part)
@@ -281,17 +285,20 @@ rules! {
     DependencyImportGuard => ("SMP303", "dependency-import-guard", "`ImportError` guards around required or standard library imports", Sometimes, imports::dependency_import_guard { module }),
     ModuleAttributeImport => ("SMP304", "module-attribute-import", "Module attributes reached as `module.Name` instead of imported", Sometimes, imports::module_attribute_import { module } reads [cross_file, GLOBAL_NAMES, COMPUTED_WRITES, RUNTIME_IMPORTS]),
     BackportImport => ("SMP305", "up-backport-import", "Imports of backports that the standard library replaces", Sometimes, imports::up_backport_import { module } reads [cross_file]),
-    TypeCheckingLazyImport => ("SMP306", "up-type-checking-lazy-import", "`if TYPE_CHECKING:` imports that can be `lazy` imports", Sometimes, imports::up_type_checking_lazy_import { module } since PY315),
+    TypeCheckingLazyImport => ("SMP306", "up-type-checking-lazy-import", "`if TYPE_CHECKING:` imports that can be `lazy` imports", Sometimes, imports::up_type_checking_lazy_import { module } since PY315 reads [cross_file, LOAD_EFFECTS, GUARDED_IMPORTS, environment]),
     LazyModulesList => ("SMP307", "up-lazy-modules-list", "`__lazy_modules__` lists that `lazy` imports replace", Sometimes, imports::up_lazy_modules_list { module } since PY315),
     ImportCycle => ("SMP308", "import-cycle", "Runtime imports that close a cycle between modules", None, imports::import_cycle { module } reads [cross_file, RUNTIME_IMPORTS, working_directory]),
     PrivateImportPath => ("SMP310", "private-import-path", "Imports of private names or module objects, indirect private paths and private aliases for public names", Sometimes, imports::private_import_path { statement } reads [cross_file]),
     FlattenedPackage => ("SMP311", "flattened-package", "Private modules sharing a name prefix instead of a package", None, imports::flattened_package { module } reads [cross_file]),
     UndeclaredDependency => ("SMP312", "undeclared-dependency", "Imports of third-party modules no requirement of the project installs", None, imports::undeclared_dependency { module } reads [cross_file, RUNTIME_IMPORTS]),
     UnusedDependency => ("SMP313", "unused-dependency", "Unconditional project dependencies with no matching import outside tests", None, imports::unused_dependency { module } reads [cross_file, IMPORTED_MODULES]),
-    MissingLazyModule => ("SMP314", "missing-lazy-module", "Imports first used after the module loads, missing from `__lazy_modules__`", Sometimes, imports::missing_lazy_module { module } reads [cross_file]),
+    MissingLazyModule => ("SMP314", "missing-lazy-module", "Imports first used after the module loads, missing from `__lazy_modules__`", Sometimes, imports::missing_lazy_module { module } reads [cross_file, LOAD_EFFECTS, environment]),
     UnsortedLazyModules => ("SMP315", "unsorted-lazy-modules", "Unsorted `__lazy_modules__` entries", Sometimes, imports::unsorted_lazy_modules { module }),
     IneffectiveLazyDeclaration => ("SMP316", "ineffective-lazy-declaration", "`__lazy_modules__` entries and `lazy` imports that defer nothing", Sometimes, imports::ineffective_lazy_declaration { module }),
     SuppressedLazyImport => ("SMP317", "suppressed-lazy-import", "Lazy imports inside `suppress(ImportError)`", Sometimes, imports::suppressed_lazy_import { module }),
+    SideEffectLazyImport => ("SMP318", "side-effect-lazy-import", "Lazy imports of modules that change shared state while they load", None, imports::side_effect_lazy_import { module } reads [cross_file, LOAD_EFFECTS, working_directory, environment]),
+    UncertainLazyImport => ("SMP319", "uncertain-lazy-import", "Lazy imports of modules that run code of other project modules while they load", None, imports::uncertain_lazy_import { module } reads [cross_file, LOAD_EFFECTS, LOAD_CALLS, COMPUTED_WRITES, working_directory] default off),
+    OrderDependentLazyImport => ("SMP320", "order-dependent-lazy-import", "Lazy imports whose load the module's own code depends on", Sometimes, imports::order_dependent_lazy_import { module } since PY315 reads [cross_file, LOAD_EFFECTS, working_directory]),
     MissingFromAll => ("SMP401", "missing-from-all", "Public names missing from `__all__` that production imports or exported signatures use", Sometimes, api::missing_from_all { module } reads [cross_file] skips [nested]),
     UnusedExport => ("SMP402", "unused-export", "`__all__` entries no other module imports", Sometimes, api::unused_export { module } reads [cross_file, DOCTESTS] skips [nested]),
     UnexportedPublicName => ("SMP403", "unexported-public-name", "Public functions and classes missing from `__all__`", Sometimes, api::unexported_public_name { module } reads [cross_file, STRING_WORDS, REFLECTED_NAMES, COMPUTED_WRITES, DOCTESTS] skips [nested]),
@@ -551,6 +558,12 @@ impl RuleSet {
     pub fn documentation() -> Self {
         static DOCUMENTATION: LazyLock<RuleSet> = LazyLock::new(|| RuleSet::reading(Read::Documentation));
         *DOCUMENTATION
+    }
+
+    // The rules that read what the project's Python environment installs.
+    pub fn environment() -> Self {
+        static ENVIRONMENT: LazyLock<RuleSet> = LazyLock::new(|| RuleSet::reading(Read::Environment));
+        *ENVIRONMENT
     }
 }
 

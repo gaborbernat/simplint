@@ -4,10 +4,11 @@ use ruff_python_trivia::textwrap::dedent;
 use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
+use super::stays_eager::stays_eager;
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::rules::edits::{Blanks, statement_lines};
-use crate::syntax::{is_lazy, top_level};
+use crate::syntax::{TYPE_CHECKING_CONSTANTS, is_lazy, top_level};
 
 pub fn up_type_checking_lazy_import(checker: &Checker) {
     let body = checker.body();
@@ -15,9 +16,8 @@ pub fn up_type_checking_lazy_import(checker: &Checker) {
         let Stmt::If(if_stmt) = stmt else {
             continue;
         };
-        // A local flag named `TYPE_CHECKING` can be true at runtime.
         if !if_stmt.elif_else_clauses.is_empty()
-            || !checker.semantic().resolves_to(&if_stmt.test, &["typing", "TYPE_CHECKING"])
+            || !TYPE_CHECKING_CONSTANTS.iter().any(|constant| checker.semantic().resolves_to(&if_stmt.test, constant))
             || !if_stmt.body.iter().all(is_lazy_importable)
         {
             continue;
@@ -43,7 +43,8 @@ fn is_lazy_importable(stmt: &Stmt) -> bool {
     }
 }
 
-// `_typeshed` is unavailable at runtime. Making its import lazy would leave an error waiting for the first use.
+// `_typeshed` is unavailable at runtime. Making its import lazy would leave an error waiting for the first use. A
+// module with load effects, or one Ruff's `ban-lazy` names, must stay eager once the guard goes.
 fn lazy_fix(checker: &Checker, body: &[Stmt], stmt: &Stmt, imports: &[Stmt]) -> Option<Fix> {
     let runtime_missing = imports.iter().any(|import| {
         matches!(import, Stmt::ImportFrom(ast::StmtImportFrom { module: Some(module), .. })
@@ -52,6 +53,7 @@ fn lazy_fix(checker: &Checker, body: &[Stmt], stmt: &Stmt, imports: &[Stmt]) -> 
                 if names.iter().any(|alias| top_level(alias.name.as_str()) == "_typeshed"))
     });
     if runtime_missing
+        || imports.iter().any(|import| stays_eager(checker, import, None))
         || checker.has_comment_in(stmt.range())
         || !checker.is_alone_on_lines(stmt.range())
         || !imports.iter().all(|import| checker.is_alone_on_lines(import.range()))

@@ -1,28 +1,24 @@
 use ruff_python_ast::helpers::Truthiness;
 use ruff_python_ast::name::UnqualifiedName;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{self as ast, Expr, ExprContext, Stmt};
+use ruff_python_ast::{self as ast, Expr, ExprContext, PythonVersion, Stmt};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::visitor::FactVisitor;
 use crate::syntax::{alias_root_binding, is_main_test, is_type_checking_name, pattern_capture};
 
-impl FactVisitor<'_> {
-    pub(super) fn branches(&self, test: &Expr) -> (Runs, Runs) {
-        let name = test.as_name_expr().map(|name| name.id.as_str());
-        let typing_guard =
-            is_type_checking_name(test) && !name.is_some_and(|name| self.constants.truthy.contains(name));
-        if typing_guard || is_main_test(test) || name.is_some_and(|name| self.constants.falsy.contains(name)) {
-            return (Runs::Never, Runs::Always);
-        }
-        if let Some(branches) = version_branches(test) {
-            return branches;
-        }
-        match Truthiness::from_expr(test, |_| false) {
-            Truthiness::False | Truthiness::Falsey | Truthiness::None => (Runs::Never, Runs::Always),
-            Truthiness::True | Truthiness::Truthy => (Runs::Always, Runs::Never),
-            Truthiness::Unknown => (Runs::Always, Runs::Always),
-        }
+pub(super) fn branches(test: &Expr, constants: &Constants) -> (Runs, Runs) {
+    let name = test.as_name_expr().map(|name| name.id.as_str());
+    let typing_guard = is_type_checking_name(test) && !name.is_some_and(|name| constants.truthy.contains(name));
+    if typing_guard || is_main_test(test) || name.is_some_and(|name| constants.falsy.contains(name)) {
+        return (Runs::Never, Runs::Always);
+    }
+    if let Some(branches) = version_branches(test) {
+        return branches;
+    }
+    match Truthiness::from_expr(test, |_| false) {
+        Truthiness::False | Truthiness::Falsey | Truthiness::None => (Runs::Never, Runs::Always),
+        Truthiness::True | Truthiness::Truthy => (Runs::Always, Runs::Never),
+        Truthiness::Unknown => (Runs::Always, Runs::Always),
     }
 }
 
@@ -44,6 +40,21 @@ impl Runs {
             (Self::Below(..), Self::Always) => self,
             (Self::Always, _) => other,
         }
+    }
+}
+
+// The clauses of an `if` statement in order, each with its test, which the `else` lacks.
+pub(super) fn clauses(statement: &ast::StmtIf) -> impl Iterator<Item = (Option<&Expr>, &[Stmt])> {
+    std::iter::once((Some(&*statement.test), &statement.body[..]))
+        .chain(statement.elif_else_clauses.iter().map(|clause| (clause.test.as_ref(), &clause.body[..])))
+}
+
+// Lazy imports exist from Python 3.15 on, so a branch only older Pythons take never runs behind one.
+pub(super) fn never_runs(runs: Runs) -> bool {
+    match runs {
+        Runs::Always => false,
+        Runs::Below(major, minor) => (major, minor) <= PythonVersion::PY315.as_tuple(),
+        Runs::Never => true,
     }
 }
 
@@ -94,18 +105,6 @@ fn version_branches(test: &Expr) -> Option<(Runs, Runs)> {
     };
     let other = if inclusive && three_holds { Runs::Never } else { Runs::Always };
     Some(if holds_below { (gate, other) } else { (Runs::Always, gate) })
-}
-
-pub(super) fn catches_import_error(type_: &Expr) -> bool {
-    let is_import_error = |expr: &Expr| {
-        UnqualifiedName::from_expr(expr)
-            .and_then(|name| name.segments().last().copied())
-            .is_some_and(|name| matches!(name, "ImportError" | "ModuleNotFoundError"))
-    };
-    match type_ {
-        Expr::Tuple(ast::ExprTuple { elts, .. }) => elts.iter().any(is_import_error),
-        _ => is_import_error(type_),
-    }
 }
 
 #[derive(Default)]

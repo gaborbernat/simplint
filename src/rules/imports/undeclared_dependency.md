@@ -47,7 +47,8 @@ import yaml
 simplint follows runtime imports from top-level package initializers and every non-test `__main__.py`, including those
 in nested packages. It checks absolute imports in the reachable non-test modules of the shipped packages against
 `project.dependencies` and `project.optional-dependencies`. A distribution matches the modules its installed metadata
-lists, read from the environment that `VIRTUAL_ENV` names or else from a `.venv` beside the project. Without an
+lists, read from the project's
+[environment](https://simplint.readthedocs.io/en/latest/configuration/rule-settings.html#python). Without an
 environment, it matches the modules named after it, such as `google.auth` for `google-auth`, the modules whose name it
 contains, ignoring underscores, such as `serial` for `pyserial` and `nodesemver` for `node-semver`, and a few known
 renames, such as `yaml` for `pyyaml`.

@@ -72,6 +72,37 @@ comment that affects another rule stays in place. It leaves ``# noqa`` and confi
 
 Run with the project's normal rule selection. A narrow ``--select`` can make ignores for other rules appear unused.
 
+Lazy-import reports
+===================
+
+:doc:`side-effect-lazy-import </rules/SMP318>`, :doc:`uncertain-lazy-import </rules/SMP319>` and
+:doc:`order-dependent-lazy-import </rules/SMP320>` report the lazy import, not the code that loads, so pick the widest
+scope the project accepts:
+
+- A module whose effects may wait for its first use: paste the entry the report ends with, as
+  ``ignore::SMP318:app.plugins.audio``, into :ref:`filter-lazy-effects <filter-lazy-effects>`. No lazy import of it
+  reports that rule, wherever it stands.
+- A kind of effect the project accepts: add an ``ignore`` entry naming its family or detector, and a glob on the
+  subject when only some of it may wait.
+- One import: put ``# noqa: SMP318``, ``# noqa: SMP319`` or ``# noqa: SMP320`` with a reason on the line the report
+  starts on. An SMP320 report for the whole module starts at line 1.
+
+The last entry that matches decides, so a later ``error`` entry brings back part of what an earlier ``ignore`` drops.
+
+.. code-block:: toml
+
+    [tool.simplint.imports]
+    filter-lazy-effects = [
+        "ignore::method",                       # every method call or attribute read SMP319 reports
+        "ignore::logger-change",                # loggers configured at load time
+        "ignore::process-call",                 # process-wide calls,
+        "error:os.chdir:process-call",          # but not a change of directory
+        "ignore::SMP318:app.plugins.audio",     # the entry one report printed
+    ]
+
+Ruff's TID254 takes a module ``ban-lazy`` names when Ruff selects it, and simplint then leaves that module alone; see
+:doc:`/explanation/simplint-and-ruff`.
+
 .. important::
 
     Ruff does not know the ``SMP`` codes. List them in
