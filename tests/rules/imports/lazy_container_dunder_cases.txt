@@ -673,4 +673,3 @@ from pkg.other import E
 def f(**kw):
     return kw
 f(**E)
-

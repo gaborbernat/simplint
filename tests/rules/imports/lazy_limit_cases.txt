@@ -549,4 +549,3 @@ E = S("  a")
 import textwrap
 from pkg.other import E
 X = textwrap.dedent(E)
-

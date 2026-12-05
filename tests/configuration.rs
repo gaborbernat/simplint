@@ -1,7 +1,7 @@
 mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use tempfile::TempDir;
 use test_case::test_case;
@@ -1651,7 +1651,7 @@ fn not_utf8(name: &[u8]) -> &Path {
 #[test_case("[tool.simplint]\n", from_inside, 2, "", "is not a UTF-8 path" ; "working_directory")]
 fn environment_of_a_project_whose_directory_is_not_utf8(
     pyproject: &str,
-    placed: fn(&Path, &Path) -> (PathBuf, PathBuf),
+    placed: fn(&Path, &Path) -> (std::path::PathBuf, std::path::PathBuf),
     code: i32,
     shown_as: &str,
     error: &str,
@@ -1676,11 +1676,11 @@ fn environment_of_a_project_whose_directory_is_not_utf8(
 }
 
 #[cfg(unix)]
-fn from_root(root: &Path, directory: &Path) -> (PathBuf, PathBuf) {
+fn from_root(root: &Path, directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     (root.to_path_buf(), directory.to_path_buf())
 }
 
 #[cfg(unix)]
-fn from_inside(root: &Path, directory: &Path) -> (PathBuf, PathBuf) {
-    (root.join(directory), PathBuf::from("."))
+fn from_inside(root: &Path, directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    (root.join(directory), std::path::PathBuf::from("."))
 }

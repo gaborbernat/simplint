@@ -529,4 +529,3 @@ INST = C()
 --- pkg/target.py
 from pkg.other import INST
 X = INST.p + 1
-

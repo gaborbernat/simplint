@@ -1124,4 +1124,3 @@ def using(other, **kwargs):
 from pkg.lexer import using
 
 RULE = using("css", state="style")
-

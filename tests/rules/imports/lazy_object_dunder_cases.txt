@@ -1100,4 +1100,3 @@ import typing
 from pkg.other import Box
 X = typing.cast("Box[int]", 1)
 Y = typing.cast(Box[int], 1)
-

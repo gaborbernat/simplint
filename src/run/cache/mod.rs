@@ -549,7 +549,7 @@ mod tests {
     use test_case::test_case;
 
     use super::report::{ArchivedFindings, Findings, Report};
-    use super::{Deferral, FileCache, PackageCache, Stored, Unrun};
+    use super::{FileCache, PackageCache, Stored, Unrun};
     use crate::project::cache::FileKey;
     use crate::project::{FileFacts, Parts};
 
@@ -598,7 +598,7 @@ mod tests {
                     let source = format!("{} = 1\n", "V".repeat(size));
                     let facts = FileFacts::collect(&path, &source, None, None, Parts::default()).expect("valid source");
                     let key = FileKey { hash: 7, length: source.len() as u64 };
-                    cache.set_facts(&path, key, &facts, Deferral::default());
+                    cache.set_facts(&path, key, &facts, super::Deferral::default());
                     let error = cache.write().expect_err("the cache cannot grow");
                     assert_eq!(error.to_string(), "Failed to write serialized cache to temporary file.");
                     assert!(!stored.path.exists());

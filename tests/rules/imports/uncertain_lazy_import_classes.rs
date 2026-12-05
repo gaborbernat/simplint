@@ -638,7 +638,7 @@ fn uncertain_lazy_import_reports_a_ring_of_modules_alike_on_every_run() {
     assert_eq!((first.len(), run()), (count, first));
 }
 
-// The warm run reads the judgement the cold run stored, so both report alike.
+// The warm run reads the judgment the cold run stored, so both report alike.
 #[test_case("def f():\n    return register\n", 0 ; "helper_returning_the_callable")]
 #[test_case("def f():\n    return register(f)\n", 1 ; "helper_calling_it")]
 fn uncertain_lazy_import_reports_alike_from_the_cache(helper: &str, reports: usize) {

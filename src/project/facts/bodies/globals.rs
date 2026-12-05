@@ -202,7 +202,7 @@ impl<'a> Globals<'a> {
     }
 
     // Found before any is known, so an alias of an alias stays a variable. A builtin's attributes, as
-    // `object.__setattr__`, are beyond any stub, so their aliases stay variables too. A capitalised name of another
+    // `object.__setattr__`, are beyond any stub, so their aliases stay variables too. A capitalized name of another
     // module, as `LABEL = _impl.LABEL`, is also an import alias of the same name, which binds it no second time.
     fn renamings(&self, bindings: &[(&'a str, Option<&'a Expr>, bool)]) -> Vec<(&'a str, Vec<&'a str>, Callee)> {
         let mut renamed: Vec<(&str, Vec<&str>, Callee)> = bindings

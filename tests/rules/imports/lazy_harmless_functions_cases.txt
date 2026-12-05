@@ -191,13 +191,13 @@ class Color:
 reports nothing
 --- pkg/analysis.py
 def make_analyser(f):
-    def analyse(text):
+    def analyze(text):
         try:
             return f(text)
         except Exception:
             return 0.0
 
-    return staticmethod(analyse)
+    return staticmethod(analyze)
 --- pkg/target.py
 from pkg.analysis import make_analyser
 
@@ -206,7 +206,7 @@ def score(text):
     return 1.0
 
 
-ANALYSE = make_analyser(score)
+ANALYZE = make_analyser(score)
 === noise/decorated_closure_returned
 reports nothing
 --- pkg/common.py
@@ -1159,4 +1159,3 @@ from pkg.lexer import auto_repr_deco
 class Color:
     def render(self) -> str:
         return "Color()"
-

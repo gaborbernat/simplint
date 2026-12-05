@@ -1084,4 +1084,3 @@ def f():
 import functools
 from pkg.other import f
 functools.partial(f)()
-

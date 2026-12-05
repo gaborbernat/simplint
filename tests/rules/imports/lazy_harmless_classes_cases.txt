@@ -1726,4 +1726,3 @@ class Plain:
 import copy
 from pkg.other import Plain
 X = copy.copy(Plain)
-

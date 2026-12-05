@@ -404,4 +404,3 @@ TABLE = D(a=1)
 --- pkg/target.py
 from pkg.other import TABLE
 X = TABLE["b"]
-
