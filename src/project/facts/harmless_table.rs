@@ -548,8 +548,8 @@ fn receiver_change(method: &str) -> Option<ReceiverChange> {
 }
 
 // What a method that changes the object it is called on does besides. `fills`: it puts its arguments in the object.
-// `shared_row`: `shared-mutable-repetition` counts it as changing an element of a repeated list, a set the released
-// rule keeps as it is.
+// `shared_row`: `shared-mutable-repetition` counts it as changing an element of a repeated list; a dunder called by
+// name does not.
 #[derive(Clone, Copy)]
 struct ReceiverChange {
     fills: bool,
@@ -590,13 +590,13 @@ const RECEIVER_CHANGES: [(&str, ReceiverChange); 37] = [
     ("extendleft", FILLS_ROW),
     ("insert", FILLS_ROW),
     ("intersection_update", ROW),
-    ("move_to_end", CHANGES),
+    ("move_to_end", ROW),
     ("pop", ROW),
     ("popitem", ROW),
-    ("popleft", CHANGES),
+    ("popleft", ROW),
     ("remove", ROW),
     ("reverse", ROW),
-    ("rotate", CHANGES),
+    ("rotate", ROW),
     ("setdefault", FILLS_ROW),
     ("sort", ROW),
     ("symmetric_difference_update", ROW),

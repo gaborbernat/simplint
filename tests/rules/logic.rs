@@ -344,7 +344,7 @@ fn rule(rule: &str, fixture: &str, target_version: Option<&str>) {
     common::assert_rule_snapshot(rule, fixture, target_version.unwrap_or("py314"));
 }
 
-// The methods of a row that change it in place; `deque` and `OrderedDict` ones and dunders count for no row of a list.
+// The methods of a row that change it in place; a dunder called by name counts for none.
 #[test]
 fn shared_mutable_repetition_checks_each_mutating_method() {
     let methods = [
@@ -358,10 +358,13 @@ fn shared_mutable_repetition_checks_each_mutating_method() {
         "extendleft",
         "insert",
         "intersection_update",
+        "move_to_end",
         "pop",
         "popitem",
+        "popleft",
         "remove",
         "reverse",
+        "rotate",
         "setdefault",
         "sort",
         "symmetric_difference_update",
@@ -369,7 +372,7 @@ fn shared_mutable_repetition_checks_each_mutating_method() {
     ];
     let functions: Vec<String> = methods
         .iter()
-        .chain(&["popleft", "rotate", "__setitem__"])
+        .chain(&["__setitem__", "__iadd__", "copy"])
         .enumerate()
         .map(|(at, method)| format!("def f{at}():\n    rows = [[]] * 3\n    rows[0].{method}()\n    return rows\n\n\n"))
         .collect();
