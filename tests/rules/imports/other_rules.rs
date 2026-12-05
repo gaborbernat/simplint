@@ -125,10 +125,10 @@ fn missing_lazy_module_proposes_a_module_running_unproven_code(codes: &str) {
     let root = common::project(&files);
     assert_eq!(
         lazy_reports(root.path(), codes, &["--no-cache"]),
-        [
-            "pkg/main.py:3:8-3:28 `pkg.caller` is first used after the module loads; list it in `__lazy_modules__` to load \
-          it then"
-        ]
+        [common::native(
+            "pkg/main.py:3:8-3:28 `pkg.caller` is first used after the module loads; list it in `__lazy_modules__` to \
+             load it then"
+        )]
     );
 }
 

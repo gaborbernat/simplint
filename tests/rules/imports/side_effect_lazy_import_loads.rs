@@ -466,7 +466,7 @@ fn side_effect_lazy_import_follows_an_edited_target_through_the_cache() {
 
 // How a report names an installed file, relative to the project.
 fn installed_at(file: &str, line: u32) -> String {
-    format!("{}/{file}:{line}", common::site_packages(Path::new(".venv")).display()).replace('\\', "/")
+    format!("{}/{file}:{line}", common::site_packages(Path::new(".venv")).display())
 }
 
 fn six_effect(line: u32) -> String {
@@ -516,7 +516,7 @@ fn side_effect_lazy_import_reads_an_editable_install(placed: fn(&Path, &Path) ->
     let source = placed(root.path(), outside.path());
     common::write_files(&source, &[("edit.py", "import atexit\n\natexit.register(print)\n")]);
     common::python_environment(&root.path().join(".venv"), &[("_edit.pth", &format!("{}\n", source.display()))]);
-    let named = named(&source).replace('\\', "/");
+    let named = named(&source);
     assert_eq!(
         side_effects(root.path(), &["--no-cache"]),
         [deferred("pkg/main.py:1:13-1:17", "edit", &format!("`{named}:3` process-call: calls `atexit.register`"))]
@@ -621,7 +621,7 @@ fn side_effect_lazy_import_reads_the_environment_of_each_settings_root(python: &
         &[("six.py", SIX)],
     );
     common::python_environment(&root.path().join("other"), &[("six.py", &format!("\n{SIX}"))]);
-    let other = format!("{}/six.py:4", common::site_packages(Path::new("other")).display()).replace('\\', "/");
+    let other = format!("{}/six.py:4", common::site_packages(Path::new("other")).display());
     let tools = deferred("tools/run.py:1:13-1:16", "six", &format!("`{other}` sys-modules-access: uses `sys.modules`"));
     assert_eq!(side_effects(root.path(), &["--no-cache"]), [six_effect(3), tools][..reports]);
 }

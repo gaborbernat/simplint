@@ -161,13 +161,10 @@ pub fn assert_report_count(root: &Path, code: &str, expected: usize) {
     assert_eq!(reports(&stdout, code).len(), expected, "{stdout}");
 }
 
-// The files the concise lines that report `code` name, `/`-separated and sorted, so they read the same on Windows.
+// The files the concise lines that report `code` name, sorted.
 pub fn report_paths(stdout: &str, code: &str) -> Vec<String> {
-    let mut paths: Vec<String> = reports(stdout, code)
-        .into_iter()
-        .filter_map(|line| line.split(':').next())
-        .map(|path| path.replace(std::path::MAIN_SEPARATOR, "/"))
-        .collect();
+    let mut paths: Vec<String> =
+        reports(stdout, code).into_iter().filter_map(|line| line.split(':').next()).map(str::to_owned).collect();
     paths.sort_unstable();
     paths
 }
@@ -228,9 +225,32 @@ pub fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
-// A relative path written with `/`, as reports name it on this platform.
-pub fn native(path: &str) -> String {
-    path.replace('/', MAIN_SEPARATOR_STR)
+// A report names a file with this platform's separator, both in its file column and in a `path:line` inside its
+// message, so a test writes the expected text with `/` and passes it through `native`, or `natives` for a list, to
+// compare it with the output as printed. Snapshots, which every platform shares, are the exception: see `portable`.
+pub fn native(text: &str) -> String {
+    text.replace('/', MAIN_SEPARATOR_STR)
+}
+
+pub fn natives(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|line| native(line)).collect()
+}
+
+// Every platform shares a snapshot, so a file its message names, a word ending in `.py` or `.pyi`, perhaps with a
+// `:line`, is written with `/`; another `\`, as in a regular expression, stays.
+fn portable(message: &str) -> String {
+    message
+        .split_inclusive([' ', '`'])
+        .map(|piece| {
+            let file = piece.trim_end_matches([' ', '`']).trim_end_matches(|c: char| c.is_ascii_digit());
+            let file = file.strip_suffix(':').unwrap_or(file);
+            if Path::new(file).extension().is_some_and(|extension| extension == "py" || extension == "pyi") {
+                piece.replace(std::path::MAIN_SEPARATOR, "/")
+            } else {
+                piece.to_owned()
+            }
+        })
+        .collect()
 }
 
 // Windows canonicalizes to a verbatim `\\?\` path, which simplint shows without the prefix, as Ruff does.
@@ -299,11 +319,7 @@ fn lint_fixture(rule: &str, fixture: &str, target_version: &str) -> String {
             !fix.is_empty() || !ALWAYS_FIXABLE.contains(code),
             "{fixture}: {code} advertises an always-available fix but offered none for {message}"
         );
-        let message = match code {
-            "SMP308" | "SMP318" | "SMP319" | "SMP903" => message.replace(std::path::MAIN_SEPARATOR, "/"),
-            _ => message.to_owned(),
-        };
-        writeln!(output, "{}:{} {code} {message}{fix}", location["row"], location["column"]).expect("write");
+        writeln!(output, "{}:{} {code} {}{fix}", location["row"], location["column"], portable(message)).expect("write");
     }
     if diagnostics.iter().any(|diagnostic| !diagnostic["fix"].is_null()) {
         // The run fixes every fixture of the copy, so only the summary lines of this one count.

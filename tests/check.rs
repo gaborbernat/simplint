@@ -479,16 +479,11 @@ fn lazy_project(settings: &str, modules: &[(&str, &str)]) -> tempfile::TempDir {
     project(&[&base[..], modules].concat())
 }
 
-const STDIN: [&str; 3] = ["--stdin-filename", "pkg/app/a.py", "-"];
-
 // What the run reports for `pkg/app/a.py`, which standard input stands for when `args` reads it.
 fn importer_reports(root: &std::path::Path, args: &[&str]) -> Vec<String> {
     let stdout = check_with_stdin(root, &[&["--no-cache", "--select", "SMP318,SMP319"], args].concat(), IMPORTER.1).1;
-    // Standard input's file shows as given, another with native separators, which a path compares alike.
-    let importer = std::path::Path::new(IMPORTER.0);
-    let of_importer =
-        |line: &&str| line.split_once(':').is_some_and(|(file, _)| std::path::Path::new(file) == importer);
-    stdout.lines().filter(of_importer).map(str::to_owned).collect()
+    let importer = format!("{}:", common::native(IMPORTER.0));
+    stdout.lines().filter(|line| line.starts_with(&importer)).map(str::to_owned).collect()
 }
 
 // A run reads the project modules a named file's lazy imports reach, so the file gets the reports of the whole tree.
@@ -517,16 +512,15 @@ fn named_file_gets_no_report_for_code_the_whole_tree_proves_harmless(modules: &[
 #[test]
 fn stdin_gets_the_lazy_reports_of_the_file_it_stands_for() {
     let root = lazy_project("", REGISTERS);
-    let args = ["--no-cache", "--select", "SMP318", "--stdin-filename", "pkg/app/a.py", "-"];
+    let args = ["--no-cache", "--select", "SMP318", "--stdin-filename", &common::native(IMPORTER.0), "-"];
     let stdout = check_with_stdin(root.path(), &args, IMPORTER.1).1;
-    let shown_as_given = registered().replacen(&common::native(IMPORTER.0), IMPORTER.0, 1);
-    assert_eq!(stdout, format!("{shown_as_given}\nFound 1 error.\n"));
+    assert_eq!(stdout, format!("{}\nFound 1 error.\n", registered()));
 }
 
 // A reached module that cannot be read stays out of the index, as in a run of the whole tree.
 #[cfg(unix)]
 #[test_case(&["pkg/app/a.py"] ; "single_file")]
-#[test_case(&STDIN ; "standard_input")]
+#[test_case(&["--stdin-filename", "pkg/app/a.py", "-"] ; "standard_input")]
 fn unreadable_module_a_lazy_import_reaches_is_left_out(named: &[&str]) {
     let root = lazy_project("", REGISTERS);
     common::set_mode(&root.path().join("pkg/b.py"), 0o000);
@@ -548,7 +542,8 @@ fn lazy_import_of_a_nested_project_module_reports_alike_from_standard_input() {
         ],
     );
     let whole = importer_reports(root.path(), &["."]);
-    assert_eq!((importer_reports(root.path(), &STDIN), whole.is_empty()), (whole, true));
+    let from_stdin = importer_reports(root.path(), &["--stdin-filename", &common::native(IMPORTER.0), "-"]);
+    assert_eq!((from_stdin, whole.is_empty()), (whole, true));
 }
 
 // A reached module is read with the settings of the project file above it, so a broken one fails the run.

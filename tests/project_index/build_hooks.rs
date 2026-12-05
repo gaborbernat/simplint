@@ -98,15 +98,12 @@ fn namespace_package_is_public_api(settings: &str) {
         ("src/acme/widgets/_shapes.py", "def circle() -> int: ...\n"),
         ("src/acme/other.py", "def square() -> int: ...\n"),
     ]);
-    let sep = std::path::MAIN_SEPARATOR_STR;
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
-        format!(
-            "{}:1:5: SMP903 Public function `circle` has no docstring; document it for its users; `{}` re-exports it; \
-             if nothing imports the project, set `project-kind = \"application\"`\n\
-             Found 1 error.\n",
-            ["src", "acme", "widgets", "_shapes.py"].join(sep),
-            ["src", "acme", "widgets", "__init__.py"].join(sep)
+        native(
+            "src/acme/widgets/_shapes.py:1:5: SMP903 Public function `circle` has no docstring; document it for its \
+             users; `src/acme/widgets/__init__.py` re-exports it; if nothing imports the project, set \
+             `project-kind = \"application\"`\nFound 1 error.\n"
         )
     );
 }
@@ -121,12 +118,11 @@ fn main_module_is_not_public_api() {
         ("pkg/__main__.py", "from pkg._core import main as main\n"),
         ("pkg/__about__.py", "from pkg._core import helper as helper\n"),
     ]);
-    let sep = std::path::MAIN_SEPARATOR_STR;
     assert_eq!(
         check(root.path(), &["--select", "SMP903"]).1,
-        format!(
-            "pkg{sep}_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
-             `pkg{sep}__about__.py` re-exports it; if nothing imports the project, set \
+        native(
+            "pkg/_core.py:4:5: SMP903 Public function `helper` has no docstring; document it for its users; \
+             `pkg/__about__.py` re-exports it; if nothing imports the project, set \
              `project-kind = \"application\"`\nFound 1 error.\n"
         )
     );
