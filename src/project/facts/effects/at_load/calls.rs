@@ -71,7 +71,9 @@ impl<'a> AtLoad<'a> {
     }
 
     pub(super) fn follow_callee(&mut self, callee: OwnCallee<'a>, path: String, at: TextSize) {
-        let (mut found, low) = self.run(callee);
+        // Each function of a chain that calls the next stacks its frames on the last, so a long chain outgrows any
+        // fixed stack, sooner on Windows, whose frames are larger.
+        let (mut found, low) = stacker::maybe_grow(STACK_RED_ZONE, STACK_GROWTH, || self.run(callee));
         found.retain(|changed| {
             changed.change.raised().is_none_or(|(exception, bare)| self.leaves_the_load(exception, bare))
         });
@@ -844,6 +846,10 @@ impl<'a> AtLoad<'a> {
         }
     }
 }
+
+// The stack a followed body may use before the next call it follows checks again, and what each growth adds.
+const STACK_RED_ZONE: usize = 1024 * 1024;
+const STACK_GROWTH: usize = 16 * 1024 * 1024;
 
 fn is_dataclass(class: &ast::StmtClassDef) -> bool {
     class.decorator_list.iter().any(|decorator| {

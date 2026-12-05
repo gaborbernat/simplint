@@ -564,10 +564,11 @@ fn side_effect_lazy_import_leaves_through_a_name(target: &str) {
 }
 
 // Each function calls the next and the module calls every one, so following each call afresh would walk the chain's
-// bodies quadratically often; every body is walked once.
+// bodies quadratically often; every body is walked once. Following the first call nests the whole chain, deeper than a
+// thread's stack holds.
 #[test]
 fn side_effect_lazy_import_follows_a_long_call_chain_once() {
-    let count = 5000;
+    let count = 20000;
     let mut target = String::from("import atexit\n");
     for at in 0..count - 1 {
         write!(target, "\n\ndef f{at}():\n    f{}()\n", at + 1).expect("write to a string");
