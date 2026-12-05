@@ -3,15 +3,25 @@ use std::path::Path;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::project::environment::Environment;
+use crate::project::environment::{Lookup, locate};
+use crate::settings::Python;
 use crate::settings::metadata::canonical_name;
 
 // The modules each of the given distributions installs, as the project's environment records them. Only the listed
-// distributions are read, so a large environment costs a directory listing.
+// distributions are read, so a large environment costs a directory listing, and a project that lists none looks for no
+// environment. A setting that names no environment fails only the runs that read installed modules for lazy imports, so
+// here it, like a broken environment, leaves each distribution matched by name. ty resolves only a relative path an
+// environment variable holds against the directory it is given, and an activation sets an absolute one.
 pub(super) fn installed_modules(
-    environment: &Environment,
+    python: Option<&Python>,
+    root: &Path,
     distributions: &FxHashSet<String>,
 ) -> FxHashMap<String, Vec<String>> {
+    let Some(Lookup::Found(environment)) =
+        python.filter(|_| !distributions.is_empty()).map(|python| locate(python, root, root))
+    else {
+        return FxHashMap::default();
+    };
     environment
         .site_packages()
         .iter()

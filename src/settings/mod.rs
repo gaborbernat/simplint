@@ -36,7 +36,6 @@ use python::tool_ty_python;
 pub(crate) use python::{Located, Python, PythonOption, Setting};
 
 use crate::lint::registry::{Rule, RuleSet};
-use crate::project::environment::locate;
 use crate::settings::metadata::{
     BuildConfiguration, CoveragePlugins, ProjectMetadata, ProjectTable, VersionReaders, build_hooks, declared_python,
     hatch_hooks, tool_value,
@@ -339,13 +338,6 @@ impl Settings {
             let pyproject = metadata.and_then(|(path, table)| Some((path.to_path_buf(), tool_ty_python(table)?)));
             configuration.project.python = Some(Python::Discover { project_dir: project_dir.to_path_buf(), pyproject });
         }
-        // A setting that names no environment fails only the runs that read installed modules for lazy imports. ty
-        // resolves only a relative path an environment variable holds against the directory it is given, and an
-        // activation sets an absolute one.
-        let environment = || {
-            let python = configuration.project.python.as_ref();
-            python.and_then(|python| locate(python, root, root).ok().and_then(Result::ok).flatten())
-        };
         let (metadata_path, mut metadata, build) = match metadata {
             Some((path, table)) => {
                 let hatch_file = path.with_file_name("hatch.toml");
@@ -355,7 +347,12 @@ impl Settings {
                 );
                 let project: ProjectFile =
                     table.clone().try_into().with_context(|| format!("Failed to parse {}", path.display()))?;
-                let mut metadata = ProjectMetadata::of(project.project, &project.dependency_groups, environment);
+                let mut metadata = ProjectMetadata::of(
+                    project.project,
+                    &project.dependency_groups,
+                    configuration.project.python.as_ref(),
+                    root,
+                );
                 metadata.add_tool_references(table);
                 metadata.native = build.native;
                 (Some(path), metadata, build)

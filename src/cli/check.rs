@@ -168,7 +168,7 @@ fn show_settings(files: &[PathBuf], resolved: &Resolved) -> Result<String> {
     };
     let environment = environment.map_or_else(
         || "none".to_owned(),
-        |environment| format!("\"{}\" ({})", environment.prefix().display(), environment.found.origin()),
+        |environment| format!("\"{}\" ({})", environment.prefix().display(), environment.origin()),
     );
     Ok(format!(
         "Resolved settings for: {:?}\n{}{}",

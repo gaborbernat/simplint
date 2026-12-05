@@ -13,13 +13,17 @@ use crate::settings::{Located, Python, Setting};
 
 // An environment and the `site-packages` directories its installed packages live in.
 pub struct Environment {
-    pub found: PythonEnvironment,
+    found: PythonEnvironment,
     site_packages: Vec<SystemPathBuf>,
 }
 
 impl Environment {
     pub fn prefix(&self) -> &Path {
         self.found.sys_prefix().as_std_path()
+    }
+
+    pub fn origin(&self) -> &SysPrefixPathOrigin {
+        self.found.origin()
     }
 
     pub fn site_packages(&self) -> &[SystemPathBuf] {
@@ -47,59 +51,72 @@ impl Environments {
         if let Some(found) = self.0.lock().expect("no worker panics while looking").get(root) {
             return Ok(found.clone());
         }
-        // A stale activation is no project setting, so it only warns.
-        let found = locate(python, root, cwd)?
-            .unwrap_or_else(|error| {
-                warn_user!("{error}; installed packages are not checked for `{}`", root.display());
+        let found = match locate(python, root, cwd) {
+            Lookup::Found(environment) => Some(Arc::new(environment)),
+            // A stale activation is no project setting, so it only warns.
+            Lookup::Broken(reason) => {
+                warn_user!("{reason}; installed packages are not checked for `{}`", root.display());
                 None
-            })
-            .map(Arc::new);
+            }
+            Lookup::Invalid(error) => return Err(error),
+            Lookup::Absent => None,
+        };
         self.0.lock().expect("no worker panics while looking").insert(root.to_path_buf(), found.clone());
         Ok(found)
     }
 }
 
+pub enum Lookup {
+    Found(Environment),
+    // A discovered environment that is broken, with the message to give.
+    Broken(String),
+    // A setting that names no environment, or that cannot be read: an explicit choice, so it fails.
+    Invalid(anyhow::Error),
+    Absent,
+}
+
 // The project's environment, found as ty finds it: ty reads `pyvenv.cfg` and the directory layout, and starts no
 // interpreter. `imports.python` or `--python` comes first, then ty's own setting, then `VIRTUAL_ENV`, an active Conda
-// environment, the `.venv` of the project directory or of the settings root, and the interpreter on `PATH`. A
-// configured path that names no environment fails, as an explicit choice; a discovered one that is broken comes back as
-// the message to give, and a broken `.venv` is passed over.
-pub fn locate(python: &Python, root: &Path, cwd: &Path) -> Result<Result<Option<Environment>, String>> {
-    let system = OsSystem::new(utf8(cwd)?);
-    let ty = python.ty()?;
-    let Located { path, setting } = match (python, &ty) {
+// environment, the `.venv` of the project directory or of the settings root, and the interpreter on `PATH`. A broken
+// `.venv` is passed over.
+pub fn locate(python: &Python, root: &Path, cwd: &Path) -> Lookup {
+    let (system, ty) = match utf8(cwd).and_then(|cwd| Ok((OsSystem::new(cwd), python.ty()?))) {
+        Ok(found) => found,
+        Err(error) => return Lookup::Invalid(error),
+    };
+    let located = match (python, &ty) {
         (_, Some(ty)) => ty,
-        (Python::Off, None) => return Ok(Ok(None)),
-        (Python::Discover { project_dir, .. }, None) => {
-            let directory = [project_dir.as_path(), root].into_iter().find(|dir| dir.join(".venv").is_dir());
-            // ty's message for a missing `site-packages` does not say which variable named the environment.
-            return Ok(
-                match PythonEnvironment::discover(SystemPath::from_std_path(directory.unwrap_or(root)), &system) {
-                    Ok(found) => found
-                        .map(|found| {
-                            let named =
-                                format!("Invalid {} `{}`", found.origin(), found.sys_prefix().as_std_path().display());
-                            with_site_packages(found, &system).map_err(|error| format!("{named}: {error}"))
-                        })
-                        .transpose(),
-                    Err(error) => Err(error.to_string()),
-                },
-            );
-        }
+        (Python::Off, None) => return Lookup::Absent,
+        (Python::Discover { project_dir, .. }, None) => return discover(project_dir, root, &system),
         (Python::Configured(located), None) => located,
     };
+    configured(located, &system).map_or_else(Lookup::Invalid, Lookup::Found)
+}
+
+fn discover(project_dir: &Path, root: &Path, system: &OsSystem) -> Lookup {
+    let directory = [project_dir, root].into_iter().find(|dir| dir.join(".venv").is_dir()).unwrap_or(root);
+    match PythonEnvironment::discover(SystemPath::from_std_path(directory), system) {
+        Ok(Some(found)) => {
+            // ty's message for a missing `site-packages` does not say which variable named the environment.
+            let named = format!("Invalid {} `{}`", found.origin(), found.sys_prefix().as_std_path().display());
+            with_site_packages(found, system)
+                .map_or_else(|error| Lookup::Broken(format!("{named}: {error}")), Lookup::Found)
+        }
+        Ok(None) => Lookup::Absent,
+        Err(error) => Lookup::Broken(error.to_string()),
+    }
+}
+
+fn configured(Located { path, setting }: &Located, system: &OsSystem) -> Result<Environment> {
     let origin = match setting {
         None => SysPrefixPathOrigin::PythonCliFlag,
         Some(setting) => SysPrefixPathOrigin::ConfigFileSetting(Arc::new(utf8(&setting.file)?), None),
     };
-    let found =
-        PythonEnvironment::new(utf8(path)?, origin, &system).and_then(|found| with_site_packages(found, &system));
+    let found = PythonEnvironment::new(utf8(path)?, origin, system).and_then(|found| with_site_packages(found, system));
     // ty's message names ty's own setting, so the context names the setting and the file that set it.
     match setting {
-        Some(Setting { file, key, .. }) => {
-            found.map(|found| Ok(Some(found))).with_context(|| format!("Invalid `{key}` in {}", file.display()))
-        }
-        None => Ok(Ok(Some(found?))),
+        Some(Setting { file, key, .. }) => found.with_context(|| format!("Invalid `{key}` in {}", file.display())),
+        None => Ok(found?),
     }
 }
 
