@@ -10,14 +10,6 @@ use serde::Deserialize;
 use crate::lazy_kinds::{LazyDetector, LazyFamily, LazyTier};
 use crate::lint::registry::Rule;
 
-// Whether the built-in filter entries report what `detector` finds: every detector but those of the `unproven` and
-// `unknown` tiers, `assertion`, since a module-level `assert` mostly checks what holds wherever the module loads, and
-// `shared-random`, as libraries often draw a number at load where only a seeded program sees the difference.
-fn default_on(detector: LazyDetector) -> bool {
-    !matches!(detector, LazyDetector::Assertion | LazyDetector::SharedRandom)
-        && detector.tier().is_none_or(|tier| tier == LazyTier::Unsafe)
-}
-
 // The rules whose reports `imports.filter-lazy-effects` filters.
 const RULES: [Rule; 3] = [Rule::SideEffectLazyImport, Rule::UncertainLazyImport, Rule::OrderDependentLazyImport];
 
@@ -191,7 +183,7 @@ impl LazyFilter {
             .iter()
             .map(|&at| &self.entries[at])
             .find(|entry| entry.matches(subject, module))
-            .map_or_else(|| default_on(detector), |entry| entry.report)
+            .map_or_else(|| detector.default_on(), |entry| entry.report)
     }
 
     pub(crate) fn entries(&self) -> &[LazyFilterEntry] {
@@ -239,28 +231,12 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_report_all_but_the_unproven_and_unknown_tiers_shared_random_and_assertion() {
-        const OFF: [&str; 13] = [
-            "shared-random",
-            "assertion",
-            "unproven-function-call",
-            "unknown-function-call",
-            "unproven-decorator-call",
-            "unknown-decorator-call",
-            "unproven-subclass-hook",
-            "unknown-base",
-            "unproven-method-call",
-            "unknown-method-call",
-            "attribute-read",
-            "module-getattr",
-            "unknown-object",
-        ];
+    fn without_entries_each_detector_reports_by_its_default() {
         let filter = filter(&[]);
-        let pairs = RULES.into_iter().flat_map(|rule| LazyDetector::all().map(move |detector| (rule, detector)));
-        let (reported, off): (Vec<_>, Vec<_>) =
-            pairs.partition(|(rule, detector)| filter.reports(*rule, *detector, Some("x"), "pkg"));
-        let off: Vec<&str> = off.iter().map(|(_, detector)| detector.name()).unique().collect();
-        assert_eq!((reported.len(), off), (RULES.len() * (LazyDetector::NAMED.len() - OFF.len()), OFF.to_vec()));
+        let mut pairs = RULES.into_iter().flat_map(|rule| LazyDetector::all().map(move |detector| (rule, detector)));
+        assert!(
+            pairs.all(|(rule, detector)| filter.reports(rule, detector, Some("x"), "pkg") == detector.default_on())
+        );
     }
 
     #[test_case(&["ignore::process-call", "error:os.chdir:process-call"], "os.chdir", true ; "later_error_wins")]
