@@ -308,7 +308,24 @@ impl Summaries<'_> {
     // The changes `node` makes to the objects its call passes: its own statements', those it passes on to a callee's
     // through what it passes, and for a class, those of the `__init__` and `__new__` that take the call's arguments.
     pub(super) fn changes(&self, node: usize) -> Rc<[PassedChange]> {
-        memo(&self.changes, node, || self.collect_changes(node))
+        let callees = |node| {
+            let mut callees = self.called_bodies(node);
+            callees.extend(self.variants.get(&node).into_iter().flatten());
+            callees
+        };
+        memo(&self.changes, node, callees, |node| self.collect_changes(node))
+    }
+
+    // The bodies the calls of `node` run, and for a class, the `__init__` and `__new__` that take the call's arguments.
+    fn called_bodies(&self, node: usize) -> Vec<usize> {
+        let full = self.full(node);
+        let called = full.iter().flat_map(|FullBody { body, targets, .. }| {
+            body.calls.iter().filter_map(|call| match self.definition(&targets[call.callee as usize]) {
+                Definition::Body(callee) => Some(callee),
+                _ => None,
+            })
+        });
+        called.chain(self.initializers(node)).collect()
     }
 
     fn collect_changes(&self, node: usize) -> Vec<PassedChange> {
@@ -473,7 +490,12 @@ impl Summaries<'_> {
         if self.load_module(node).is_some() {
             return Rc::from([]);
         }
-        memo(&self.strict, node, || self.collect_strict(node))
+        let callees = |node| {
+            let mut callees = self.called_bodies(node);
+            callees.retain(|callee| self.load_module(*callee).is_none());
+            callees
+        };
+        memo(&self.strict, node, callees, |node| self.collect_strict(node))
     }
 
     fn collect_strict(&self, node: usize) -> Vec<Strict> {
@@ -559,15 +581,32 @@ struct CallEdges {
 }
 
 // What `compute` finds for `node`, worked out once. A body that reaches itself again is recursive, which no verdict
-// proves harmless, so while `compute` runs, the cycle finds nothing.
-fn memo<T>(known: &RefCell<FxHashMap<usize, Rc<[T]>>>, node: usize, compute: impl FnOnce() -> Vec<T>) -> Rc<[T]> {
+// proves harmless, so while `compute` runs, the cycle finds nothing. Each body `callees` lists, which `compute` reads,
+// is worked out first, in order and depth first as calling `compute` there would, from a work list rather than the
+// stack, which a long chain of calls outgrows.
+fn memo<T>(
+    known: &RefCell<FxHashMap<usize, Rc<[T]>>>,
+    node: usize,
+    callees: impl Fn(usize) -> Vec<usize>,
+    compute: impl Fn(usize) -> Vec<T>,
+) -> Rc<[T]> {
     if let Some(found) = known.borrow().get(&node) {
         return Rc::clone(found);
     }
     known.borrow_mut().insert(node, Rc::from([]));
-    let found: Rc<[T]> = compute().into();
-    known.borrow_mut().insert(node, Rc::clone(&found));
-    found
+    let mut pending = vec![(node, callees(node).into_iter())];
+    while let Some((current, waiting)) = pending.last_mut() {
+        if let Some(callee) = waiting.find(|callee| !known.borrow().contains_key(callee)) {
+            known.borrow_mut().insert(callee, Rc::from([]));
+            pending.push((callee, callees(callee).into_iter()));
+        } else {
+            let current = *current;
+            pending.pop();
+            let found: Rc<[T]> = compute(current).into();
+            known.borrow_mut().insert(current, found);
+        }
+    }
+    Rc::clone(&known.borrow()[&node])
 }
 
 // A listed callable, or a listed context manager: built, or its `__enter__` and `__exit__` that a `with` runs.

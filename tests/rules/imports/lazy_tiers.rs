@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use test_case::test_case;
 
 use super::cases::review_project;
@@ -17,6 +19,29 @@ fn uncertain_lazy_import_grades_what_a_load_runs(entries: &str, effects: &str) {
     let settings = format!("[tool.simplint.imports]\nfilter-lazy-effects = [{entries}]\n");
     let target = tiered!("recursive(2)\nunread()\n\n\nclass Mine(metaclass=Meta):\n    pass");
     let files = [("pkg/__init__.py", ""), LAZY_MAIN, TIERED, target];
+    assert_eq!(uncertain_of(&settings, "SMP319", &files), [uncertain_target(effects)]);
+}
+
+// Each method calls the next, so working out what a callee changes in what it is passed, and the parameters it
+// demands, nests the whole chain, deeper than a thread's stack holds.
+#[test_case("STATE.append(1)", "", "`pkg.lib.C.m0` (method at `pkg/target.py:3`; changes `pkg.lib.STATE`)" ; "unsafe")]
+#[test_case(
+    "return list(map(STATE.append, [1]))",
+    "\"error::unproven\"",
+    "`pkg.lib.C.m0` (method at `pkg/target.py:3`) unproven-method-call"
+    ; "unproven"
+)]
+#[test_case("return tempfile.gettempdir()", "\"error::unknown\"", "`pkg.lib.C.m0` (method at `pkg/target.py:3`)" ; "unknown")]
+fn uncertain_lazy_import_grades_a_long_method_chain(last: &str, entries: &str, effects: &str) {
+    let count = 20000;
+    let mut lib = String::from("import tempfile\n\nSTATE = []\n\n\nclass C:\n");
+    for at in 0..count - 1 {
+        write!(lib, "    def m{at}(self):\n        self.m{}()\n\n", at + 1).expect("write to a string");
+    }
+    write!(lib, "    def m{}(self):\n        {last}\n", count - 1).expect("write to a string");
+    let settings = format!("[tool.simplint.imports]\nfilter-lazy-effects = [{entries}]\n");
+    let target = ("pkg/target.py", "from pkg.lib import C\n\nC().m0()\n");
+    let files = [("pkg/__init__.py", ""), LAZY_MAIN, ("pkg/lib.py", &lib), target];
     assert_eq!(uncertain_of(&settings, "SMP319", &files), [uncertain_target(effects)]);
 }
 
