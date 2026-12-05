@@ -332,6 +332,18 @@
           "value_name": "TARGET_VERSION"
         },
         {
+          "choices": [],
+          "default": [],
+          "delimiter": null,
+          "flag": false,
+          "help": "The Python environment, or the interpreter inside it, whose installed packages `up-type-checking-lazy-import`, `missing-lazy-module` and `side-effect-lazy-import` read. Overrides `imports.python` and ty's `environment.python`; without any, simplint looks at `VIRTUAL_ENV`, an active Conda or Pixi environment, `.venv` in the project root, a base Conda environment, then `python3` or `python` on `PATH`",
+          "id": "python",
+          "long": "python",
+          "multiple": false,
+          "short": null,
+          "value_name": "PATH"
+        },
+        {
           "choices": [
             "true",
             "false"

@@ -1,0 +1,1195 @@
+=== noise/instance_through_a_module_attribute
+reports SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/_impl.py
+LOG = []
+
+
+class Label:
+    def __format__(self, spec):
+        LOG.append(spec)
+        return "label"
+
+
+LABEL = Label()
+--- pkg/meta.py
+from pkg import _impl
+
+LABEL = _impl.LABEL
+--- pkg/target.py
+from pkg.meta import LABEL
+
+BANNER = f"{LABEL}"
+=== noise/parameter_keyed_by_its_items
+reports SMP319:unproven-function-call,SMP319:unsafe-method-call; by default SMP319:unsafe-method-call
+--- pkg/options.py
+class Key:
+    def __hash__(self):
+        SEEN.append(self)
+        return 0
+
+
+SEEN = []
+--- pkg/deprecations.py
+def collect(mapping):
+    messages = {}
+    for param, message in mapping.items():
+        messages[param] = message
+    return messages
+--- pkg/target.py
+from pkg.deprecations import collect
+from pkg.options import Key
+
+MESSAGES = collect({Key(): "gone"})
+=== s5/b_dict_key_hash_fn
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    d = {}
+    d[INST] = 1
+    return d
+--- pkg/other.py
+REG = []
+class C:
+    def __hash__(self):
+        REG.append(1)
+        return 1
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_format_display
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    return "{}".format(INST)
+--- pkg/other.py
+REG = []
+class C:
+    def __format__(self, spec):
+        REG.append(1)
+        return "c"
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/dunder_add_fn
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    return INST + 1
+--- pkg/other.py
+REG = []
+class C:
+    def __add__(self, other):
+        REG.append(other)
+        return self
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/dunder_add_module
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __add__(self, other):
+        REG.append(other)
+        return self
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = INST + 1
+=== s5/dunder_bool_module
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __bool__(self):
+        REG.append(1)
+        return True
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+if INST:
+    pass
+=== s5/dunder_eq_module
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __eq__(self, o):
+        REG.append(1)
+        return True
+    __hash__ = object.__hash__
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = INST == 1
+=== s5/dunder_fstring_module
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __format__(self, spec):
+        REG.append(1)
+        return "c"
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = f"{INST}"
+=== s5/dunder_hash_dictkey
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __hash__(self):
+        REG.append(1)
+        return 1
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+D = {INST: 1}
+=== s5/dunder_str_module
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __str__(self):
+        REG.append(1)
+        return "c"
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = str(INST)
+=== s5/total_ordering_global
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import functools
+from pkg.other import K
+def f():
+    functools.total_ordering(K)
+--- pkg/other.py
+class K:
+    def __lt__(self, o):
+        return True
+    def __eq__(self, o):
+        return True
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_fresh_list_index_eq
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import A
+def f():
+    items = [1]
+    return items.count(A)
+--- pkg/other.py
+LOG = []
+class C:
+    def __eq__(self, o):
+        LOG.append(1)
+        return False
+    __hash__ = None
+A = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_fresh_set_add_hash
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import A
+def f():
+    seen = set()
+    seen.add(A)
+--- pkg/other.py
+LOG = []
+class C:
+    def __hash__(self):
+        LOG.append(1)
+        return 1
+A = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_fresh_sort_elements
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import A, B
+def f():
+    items = [A, B]
+    items.sort()
+--- pkg/other.py
+LOG = []
+class C:
+    def __lt__(self, o):
+        LOG.append(1)
+        return False
+A = C()
+B = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_module_any_bool
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __bool__(self):
+        LOG.append(1)
+        return False
+A = C()
+--- pkg/target.py
+from pkg.other import A
+FLAG = any([A])
+=== s6/a_module_frozenset_hash
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __hash__(self):
+        LOG.append(1)
+        return 1
+A = C()
+--- pkg/target.py
+from pkg.other import A
+S = frozenset([A])
+=== s6/a_module_sorted_elements
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __lt__(self, o):
+        LOG.append(1)
+        return False
+A = C()
+B = C()
+--- pkg/target.py
+from pkg.other import A, B
+ORDER = sorted([A, B])
+=== s6/a_module_sum_radd
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __radd__(self, o):
+        LOG.append(1)
+        return 0
+A = C()
+--- pkg/target.py
+from pkg.other import A
+TOTAL = sum([A, A])
+=== leak/l_literal_class_call_local
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.other import E
+"".__class__(E)
+=== leak/t_compile_fspath
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class P:
+    def __fspath__(self):
+        LOG.append("fspath")
+        return "x"
+E = P()
+--- pkg/target.py
+from pkg.other import E
+compile("1", E, "eval")
+=== leak/t_dict_fromkeys_value
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+from pkg.other import E
+dict.fromkeys([E])
+=== leak/t_inspect_isclass_classprop
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class G:
+    @property
+    def __class__(self):
+        LOG.append("class")
+        return G
+E = G()
+--- pkg/target.py
+import inspect
+from pkg.other import E
+inspect.isclass(E)
+=== leak/t_int_from_bytes_signed_bool
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+E = B()
+--- pkg/target.py
+from pkg.other import E
+int.from_bytes(b"\x01", "big", signed=E)
+=== leak/t_is_dataclass_classprop
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class G:
+    @property
+    def __class__(self):
+        LOG.append("class")
+        return G
+E = G()
+--- pkg/target.py
+import dataclasses
+from pkg.other import E
+dataclasses.is_dataclass(E)
+=== leak/t_logging_getlevelname_hash
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+    def __str__(self):
+        return "h"
+E = H()
+--- pkg/target.py
+import logging
+from pkg.other import E
+logging.getLevelName(E)
+=== leak/t_math_isclose_kw_float
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __float__(self):
+        LOG.append("float")
+        return 0.1
+E = F()
+--- pkg/target.py
+import math
+from pkg.other import E
+math.isclose(1.0, 1.0, rel_tol=E)
+=== leak/t_os_stat_follow_bool
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+E = B()
+--- pkg/target.py
+import os
+from pkg.other import E
+os.stat(".", follow_symlinks=E)
+=== leak/t_regexflag_hash
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+import re
+from pkg.other import E
+try:
+    re.RegexFlag(E)
+except ValueError:
+    pass
+=== leak/t_thread_name_bool
+reports SMP319:unsafe-method-call,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class N:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+    def __str__(self):
+        LOG.append("str")
+        return "n"
+E = N()
+--- pkg/target.py
+import threading
+from pkg.other import E
+threading.Thread(name=E)
+=== leak/tf_compile_fspath
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    compile("1", E, "eval")
+--- pkg/other.py
+LOG = []
+class P:
+    def __fspath__(self):
+        LOG.append("fspath")
+        return "x"
+E = P()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_inspect_isclass_classprop
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import inspect
+from pkg.other import E
+def run():
+    inspect.isclass(E)
+--- pkg/other.py
+LOG = []
+class G:
+    @property
+    def __class__(self):
+        LOG.append("class")
+        return G
+E = G()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_int_from_bytes_signed_bool
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    int.from_bytes(b"\x01", "big", signed=E)
+--- pkg/other.py
+LOG = []
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+E = B()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_is_dataclass_classprop
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import dataclasses
+from pkg.other import E
+def run():
+    dataclasses.is_dataclass(E)
+--- pkg/other.py
+LOG = []
+class G:
+    @property
+    def __class__(self):
+        LOG.append("class")
+        return G
+E = G()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_l_literal_class_call_local
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    "".__class__(E)
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_logging_getlevelname_hash
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import logging
+from pkg.other import E
+def run():
+    logging.getLevelName(E)
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+    def __str__(self):
+        return "h"
+E = H()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_math_isclose_kw_float
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import math
+from pkg.other import E
+def run():
+    math.isclose(1.0, 1.0, rel_tol=E)
+--- pkg/other.py
+LOG = []
+class F:
+    def __float__(self):
+        LOG.append("float")
+        return 0.1
+E = F()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_os_stat_follow_bool
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os
+from pkg.other import E
+def run():
+    os.stat(".", follow_symlinks=E)
+--- pkg/other.py
+LOG = []
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+E = B()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_regexflag_hash
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import re
+from pkg.other import E
+def run():
+    try:
+        re.RegexFlag(E)
+    except ValueError:
+        pass
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_thread_name_bool
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import threading
+from pkg.other import E
+def run():
+    threading.Thread(name=E)
+--- pkg/other.py
+LOG = []
+class N:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+    def __str__(self):
+        LOG.append("str")
+        return "n"
+E = N()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/p_pickle_dumps_reduce
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __reduce__(self):
+        LOG.append("reduce")
+        return (int, ())
+E = F()
+--- pkg/target.py
+import pickle
+from pkg.other import E
+X = pickle.dumps(E)
+=== gap/p_iadd
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+
+
+class C:
+    def __iadd__(self, *args):
+        LOG.append(1)
+        return 1
+
+
+INST = C()
+--- pkg/target.py
+from pkg import other
+VALUE = other.INST
+VALUE += 1
+
+=== gap/p_fspath
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+
+
+class C:
+    def __fspath__(self):
+        LOG.append(1)
+        return "x"
+
+
+INST = C()
+--- pkg/target.py
+from pkg import other
+import os
+VALUE = os.fspath(other.INST)
+
+=== gap/leak_c_hash_builtin_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+from pkg.other import E
+hash(E)
+
+=== gap/leak_d_dunder_hash
+reports SMP319:unsafe-method-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+class C:
+    @deco
+    def __hash__(self):
+        return 1
+INST = C.__new__(C)
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import INST
+hash(INST)
+
+=== gap/leak_e_enum_format_builtin_str: format(Color.RED)
+=== gap/leak_e_enum_fstring_str: f"{Color.RED}"
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def __str__(self):
+        LOG.append("str")
+        return "red"
+--- pkg/target.py
+from pkg.other import Color
+$
+
+=== gap/leak_e_enum_format_in_function
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Color
+def run():
+    return f"{Color.RED}"
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def __str__(self):
+        LOG.append("str")
+        return "red"
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_e_enum_hash_eq_member_dict
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.__hash__()
+
+=== gap/leak_l_format_spec_nested
+reports SMP319:unknown-object,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+FMT = "{0:{1}}"
+class F:
+    def __format__(self, spec):
+        LOG.append("format")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.other import FMT, E
+FMT.format(1, E)
+
+=== gap/leak_l_tuple_literal_index_eq
+reports SMP319:unknown-object,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+NAMES = ("a", "b")
+class Q:
+    def __eq__(self, o):
+        LOG.append("eq")
+        return False
+E = Q()
+--- pkg/target.py
+from pkg.other import NAMES, E
+try:
+    NAMES.index(E)
+except ValueError:
+    pass
+
+=== gap/leak_s_frozen_post_init_value_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import dataclasses
+from pkg.other import make
+@dataclasses.dataclass(frozen=True)
+class D:
+    x: int
+    def __post_init__(self):
+        object.__setattr__(self, "y", make())
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return 1
+--- pkg/target.py
+from pkg.helper import D
+D(1)
+
+=== gap/leak_t_fsum_float
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __float__(self):
+        LOG.append("float")
+        return 0.1
+E = F()
+--- pkg/target.py
+import math
+from pkg.other import E
+math.fsum([E])
+
+=== gap/leak_t_os_listdir_fspath
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class P:
+    def __fspath__(self):
+        LOG.append("fspath")
+        return "."
+E = P()
+--- pkg/target.py
+import os
+from pkg.other import E
+os.listdir(E)
+
+=== gap/leak_tf_dict_fromkeys_value
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    dict.fromkeys([E])
+--- pkg/other.py
+LOG = []
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+E = H()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_fsum_float
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import math
+from pkg.other import E
+def run():
+    math.fsum([E])
+--- pkg/other.py
+LOG = []
+class F:
+    def __float__(self):
+        LOG.append("float")
+        return 0.1
+E = F()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_l_format_spec_nested
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import FMT, E
+def run():
+    FMT.format(1, E)
+--- pkg/other.py
+LOG = []
+FMT = "{0:{1}}"
+class F:
+    def __format__(self, spec):
+        LOG.append("format")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_l_tuple_literal_index_eq
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import NAMES, E
+def run():
+    try:
+        NAMES.index(E)
+    except ValueError:
+        pass
+--- pkg/other.py
+LOG = []
+NAMES = ("a", "b")
+class Q:
+    def __eq__(self, o):
+        LOG.append("eq")
+        return False
+E = Q()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_os_listdir_fspath
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import os
+from pkg.other import E
+def run():
+    os.listdir(E)
+--- pkg/other.py
+LOG = []
+class P:
+    def __fspath__(self):
+        LOG.append("fspath")
+        return "."
+E = P()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_te_typeddict_metaclass_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import typing_extensions
+LOG = []
+class TD(typing_extensions.TypedDict):
+    x: int
+class H:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+    def __eq__(self, other):
+        return False
+E = H()
+--- pkg/target.py
+from pkg.other import TD, E
+TD({E: 1})
+
+=== gap/leak_y_union_meta_or
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import typing
+LOG = []
+class Meta(type):
+    def __or__(cls, other):
+        LOG.append("or")
+        return typing.Union[cls, other]
+class Box(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.other import Box
+Alias = Box | int
+
+=== gap/leak_y_union_meta_or_in_function
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Box
+def run():
+    return Box | int
+--- pkg/other.py
+import typing
+LOG = []
+class Meta(type):
+    def __or__(cls, other):
+        LOG.append("or")
+        return typing.Union[cls, other]
+class Box(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_z_closure_class_attr_hook
+reports SMP319:unsafe-method-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+class C:
+    @deco
+    def __eq__(self, other_value):
+        return True
+    __hash__ = object.__hash__
+A = C.__new__(C)
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import A
+A == 1
+
+=== gap/holes_k_compare_lt
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __lt__(self, other):
+        LOG.append("lt")
+        return False
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = E < 1
+
+=== gap/holes_k_contains_eq: X = E in [1, 2]
+=== gap/holes_m_contains_eq_tuple: X = 1 in (E,)
+=== gap/holes_m_eq_direct: X = E == 1
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __eq__(self, other):
+        LOG.append("eq")
+        return False
+    __hash__ = None
+E = F()
+--- pkg/target.py
+from pkg.other import E
+$
+
+=== gap/holes_k_copy_copy
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __copy__(self):
+        LOG.append("copy")
+        return self
+E = F()
+--- pkg/target.py
+import copy
+from pkg.other import E
+copy.copy(E)
+
+=== gap/holes_k_fstring_repr
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __repr__(self):
+        LOG.append("repr")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = f"{E!r}"
+
+=== gap/holes_k_if_bool
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+E = F()
+--- pkg/target.py
+from pkg.other import E
+if E:
+    pass
+
+=== gap/holes_k_math_floor
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __floor__(self):
+        LOG.append("floor")
+        return 1
+E = F()
+--- pkg/target.py
+import math
+from pkg.other import E
+math.floor(E)
+
+=== gap/holes_k_not_bool
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = not E
+
+=== gap/holes_k_percent_format: X = "%s" % E
+=== gap/holes_k_percent_format_tuple: X = "%s-%s" % (1, E)
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.other import E
+$
+
+=== gap/holes_k_print_stringio
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+E = F()
+--- pkg/target.py
+import io
+from pkg.other import E
+print(E, file=io.StringIO())
+
+=== gap/holes_k_round
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __round__(self, n=None):
+        LOG.append("round")
+        return 1
+E = F()
+--- pkg/target.py
+from pkg.other import E
+round(E)
+
+=== gap/holes_k_union_meta_ror_fixed
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import typing
+LOG = []
+class Meta(type):
+    def __ror__(cls, other):
+        LOG.append("ror")
+        return typing.Union[other, cls]
+class Box(metaclass=Meta):
+    pass
+--- pkg/target.py
+from pkg.other import Box
+Alias = None | Box
+
+=== gap/holes_m_deepcopy_hook
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __deepcopy__(self, memo):
+        LOG.append("deepcopy")
+        return self
+E = F()
+--- pkg/target.py
+import copy
+from pkg.other import E
+X = copy.deepcopy({"k": E})
+
+=== gap/holes_m_deepcopy_setstate
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __setstate__(self, state):
+        LOG.append("setstate")
+        self.__dict__.update(state)
+E = F()
+E.v = 1
+--- pkg/target.py
+import copy
+from pkg.other import E
+X = copy.deepcopy(E)
+
+=== gap/holes_m_str_format_method
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __format__(self, spec):
+        LOG.append("format")
+        return "f"
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = "{}".format(E)
+
+=== gap/holes_p_copy_in_function
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import copy
+from pkg.other import E
+def run():
+    return copy.copy(E)
+--- pkg/other.py
+LOG = []
+class F:
+    def __copy__(self):
+        LOG.append("copy")
+        return self
+E = F()
+--- pkg/target.py
+from pkg.helper import run
+run()
+

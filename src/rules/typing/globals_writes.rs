@@ -1,8 +1,11 @@
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{self as ast, Expr, ExprContext, Stmt};
+use ruff_python_ast::{self as ast, Expr, Stmt};
 use rustc_hash::FxHashSet;
 
 use crate::lint::checker::Checker;
+use crate::syntax::{
+    NamespaceKey, ScopedWalk, is_namespace_call, namespace_key, visit_class_header, visit_function_header,
+};
 
 // The names a module writes through `globals()`, or through `vars()` and `locals()` with no argument at module level.
 // A computed key, or an `update`, `setdefault` or `pop` of that dict, may set any name, so the module's names cannot be
@@ -11,8 +14,6 @@ pub(super) struct GlobalsWrites<'a, 'c> {
     checker: &'c Checker<'a>,
     names: FxHashSet<&'a str>,
     any: bool,
-    // The bodies of the functions, classes and lambdas the walk is in, whose `vars()` and `locals()` are not the
-    // module's.
     scopes: u32,
 }
 
@@ -27,79 +28,50 @@ impl<'a, 'c> GlobalsWrites<'a, 'c> {
         self.any || self.names.contains(name)
     }
 
-    fn is_globals_call(&self, expr: &Expr) -> bool {
-        let semantic = self.checker.semantic();
-        expr.as_call_expr().is_some_and(|call| {
-            semantic.is_builtin(&call.func, "globals")
-                || self.scopes == 0
-                    && call.arguments.is_empty()
-                    && (semantic.is_builtin(&call.func, "vars") || semantic.is_builtin(&call.func, "locals"))
-        })
+    fn is_builtin(&self, func: &Expr, name: &str) -> bool {
+        self.checker.semantic().is_builtin(func, name)
     }
+}
 
-    // The body of a function, class or lambda is its own scope, while its header runs in the enclosing one.
-    fn scoped_body(&mut self, body: &'a [Stmt]) {
-        self.scopes += 1;
-        self.visit_body(body);
-        self.scopes -= 1;
+impl<'a> ScopedWalk<'a> for GlobalsWrites<'a, '_> {
+    fn scopes(&mut self) -> &mut u32 {
+        &mut self.scopes
     }
 }
 
 impl<'a> Visitor<'a> for GlobalsWrites<'a, '_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(ast::StmtFunctionDef {
-                parameters, body, decorator_list, returns, type_params, ..
-            }) => {
-                for decorator in decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                if let Some(type_params) = type_params {
+            Stmt::FunctionDef(function) => {
+                if let Some(type_params) = &function.type_params {
                     self.visit_type_params(type_params);
                 }
-                self.visit_parameters(parameters);
-                if let Some(returns) = returns {
-                    self.visit_annotation(returns);
-                }
-                self.scoped_body(body);
+                visit_function_header(self, function);
+                self.scoped_body(&function.body);
             }
-            Stmt::ClassDef(ast::StmtClassDef { arguments, body, decorator_list, type_params, .. }) => {
-                for decorator in decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                if let Some(type_params) = type_params {
+            Stmt::ClassDef(class) => {
+                if let Some(type_params) = &class.type_params {
                     self.visit_type_params(type_params);
                 }
-                if let Some(arguments) = arguments {
-                    self.visit_arguments(arguments);
-                }
-                self.scoped_body(body);
+                visit_class_header(self, class);
+                self.scoped_body(&class.body);
             }
             _ => visitor::walk_stmt(self, stmt),
         }
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Lambda(ast::ExprLambda { parameters, body, .. }) = expr {
-            if let Some(parameters) = parameters {
-                self.visit_parameters(parameters);
-            }
-            self.scopes += 1;
-            self.visit_expr(body);
-            self.scopes -= 1;
-            return;
-        }
+        let is_builtin = |func: &Expr, name: &str| self.is_builtin(func, name);
         match expr {
-            Expr::Subscript(ast::ExprSubscript {
-                value, slice, ctx: ExprContext::Store | ExprContext::Del, ..
-            }) if self.is_globals_call(value) => match slice.as_string_literal_expr() {
-                Some(key) => _ = self.names.insert(key.value.to_str()),
-                None => self.any = true,
+            Expr::Lambda(lambda) => return self.visit_lambda(lambda),
+            _ if let Some(key) = namespace_key(expr, self.scopes == 0, is_builtin) => match key {
+                NamespaceKey::Name(name) => _ = self.names.insert(name),
+                NamespaceKey::Computed(_) => self.any = true,
             },
             Expr::Call(ast::ExprCall { func, .. }) => {
                 if let Expr::Attribute(ast::ExprAttribute { value, attr, .. }) = func.as_ref()
                     && matches!(attr.as_str(), "update" | "setdefault" | "pop")
-                    && self.is_globals_call(value)
+                    && is_namespace_call(value, self.scopes == 0, is_builtin)
                 {
                     self.any = true;
                 }

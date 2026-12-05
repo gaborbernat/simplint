@@ -22,6 +22,12 @@ Use ``pre-commit autoupdate --repo https://github.com/gaborbernat/simplint-pre-c
 - The mirror installs the wheel from `PyPI <https://pypi.org/project/simplint>`__, so it needs no Rust toolchain and
   runs on `pre-commit.ci <https://pre-commit.ci>`__.
 - The release workflow triggers the mirror update after publication to PyPI.
+- pre-commit installs the mirror's hook in an environment of its own and points ``VIRTUAL_ENV`` at it.
+  The lazy-import rules then find that environment, which holds none of the project's packages, and check only
+  project modules, unless ``imports.python`` or ty's ``environment.python`` names the
+  project's environment.
+- To check installed packages too, name the environment with ``args: [--python, .venv]``. A path that does not exist
+  fails the run, so leave it out where no such environment is installed, as on pre-commit.ci.
 
 To run a commit that is not released yet, use ``https://github.com/gaborbernat/simplint`` as the ``repo`` and the
 commit as the ``rev``.

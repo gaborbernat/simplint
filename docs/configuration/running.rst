@@ -31,11 +31,24 @@ With a :ref:`cross-file rule <cross-file-rules>` enabled, a cached result also d
 from that file, so editing an importer checks the files it imports again. Files checked only by per-file rules keep
 their cached results.
 
+With :doc:`side-effect-lazy-import </rules/SMP318>`, :doc:`missing-lazy-module </rules/SMP314>` or
+:doc:`up-type-checking-lazy-import </rules/SMP306>` enabled, a run that :ref:`may defer an import <lazy-import-gate>`
+looks for the :ref:`Python environment <python>`, so a ``VIRTUAL_ENV`` that names no environment logs a
+warning. A cached result depends on that environment only when a lazy import defers a module outside the project.
+
+Installing, upgrading or removing a package changes ``site-packages``, and editing an installed module the last run
+read changes that file; either makes the next run check again the files whose results depend on the environment. The
+load effects found in each installed module are cached by its modification time and size, so a run that indexes the
+project again reads only the installed sources that changed. A module added to an editable install's source directory
+is found once a project file changes.
+
 A failed write cannot be reused because directory permissions may change between runs. During ``--diff``, simplint
 keeps edits in memory. Results that depend on those edits are valid only for that run.
 
 Some findings include paths relative to the working directory. Running from a different directory invalidates cached
-findings for :doc:`import-cycle </rules/SMP308>`, :doc:`duplicate-code </rules/SMP530>` and
+findings for :doc:`import-cycle </rules/SMP308>`, :doc:`side-effect-lazy-import </rules/SMP318>`,
+:doc:`uncertain-lazy-import </rules/SMP319>`, :doc:`order-dependent-lazy-import </rules/SMP320>`,
+:doc:`duplicate-code </rules/SMP530>` and
 :doc:`undocumented-public-api </rules/SMP903>`. For :doc:`private-import-path </rules/SMP310>`, adding, removing or
 renaming a module under the project root or ``src/`` can change what a test may import.
 

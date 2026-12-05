@@ -24,7 +24,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::fix::Withdrawn;
 use crate::project::cache::{FileKey, MAX_LAST_SEEN, build_directory, read_aligned, tempfile_in, write_atomically};
-use crate::project::{Ending, FileFacts};
+use crate::project::{Deferral, Ending, FileFacts};
 use crate::run::{Diagnostics, Linting, warn_unparsed};
 
 use self::fingerprint::Fingerprint;
@@ -52,9 +52,69 @@ impl Caches {
         Self(roots.into_par_iter().map(|root| (root.to_path_buf(), Stored::read(&directory, root))).collect())
     }
 
-    pub(super) fn views(&self, run: u64) -> FxHashMap<&Path, Cache<'_>> {
-        self.0.par_iter().map(|(root, stored)| (root.as_path(), Cache::new(root, stored, run))).collect()
+    pub(super) fn views(&self) -> FxHashMap<&Path, Unrun<'_>> {
+        self.0.par_iter().map(|(root, stored)| (root.as_path(), Unrun::new(root, stored))).collect()
     }
+}
+
+// A package's cache before the run's digest is known, which tells only what an unchanged file may make lazy: the
+// cached files tell whether the run may defer an import, which decides the parts the digest holds.
+pub(super) struct Unrun<'a> {
+    package_root: &'a Path,
+    stored: &'a Stored,
+    archived: Option<&'a ArchivedPackageCache>,
+}
+
+impl<'a> Unrun<'a> {
+    fn new(package_root: &'a Path, stored: &'a Stored) -> Self {
+        let archived = stored.bytes.as_ref().and_then(|bytes| {
+            rkyv::access::<ArchivedPackageCache, rkyv::rancor::Error>(bytes)
+                .inspect_err(|error| warn_user!("Failed to read cache file `{}`: {error}", stored.path.display()))
+                .ok()
+                .filter(|archived| archived.package_root.as_slice() == package_root.as_os_str().as_encoded_bytes())
+        });
+        Self { package_root, stored, archived }
+    }
+
+    // What an unchanged file whose facts are cached may make lazy.
+    pub(super) fn deferral(&self, path: &Path, key: FileKey) -> Option<Deferral> {
+        let (_, file) = unchanged(self.archived, self.package_root, path, key)?;
+        file.facts.is_some().then_some(Deferral { defers: file.deferral.defers, guards: file.deferral.guards })
+    }
+
+    pub(super) fn run_under(self, run: u64) -> Cache<'a> {
+        Cache {
+            path: self.stored.path.clone(),
+            package_root: self.package_root,
+            archived: self.archived,
+            seen: Mutex::new(FxHashSet::default()),
+            changes: Mutex::new(Vec::new()),
+            now: u64::try_from(SystemTime::UNIX_EPOCH.elapsed().map_or(0, |elapsed| elapsed.as_millis()))
+                .unwrap_or(u64::MAX),
+            run,
+            stored_run: run,
+            rendered: OnceLock::new(),
+            rendered_path: self.stored.rendered.clone(),
+            texts: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+// A file's cache is its package's, or its directory's outside a package, so the file lies under the root.
+fn relative<'b>(package_root: &Path, path: &'b Path) -> Option<&'b str> {
+    path.strip_prefix(package_root).expect("a file lies under its cache's root").to_str()
+}
+
+// The cached entry of a file unchanged since it was stored, with the file's path relative to the cache's root.
+fn unchanged<'a, 'b>(
+    archived: Option<&'a ArchivedPackageCache>,
+    package_root: &Path,
+    path: &'b Path,
+    key: FileKey,
+) -> Option<(&'b str, &'a ArchivedFileCache)> {
+    let relative = relative(package_root, path)?;
+    let file = archived?.files.get(relative)?;
+    (file.key.to_native() == key.hash).then_some((relative, file))
 }
 
 impl Stored {
@@ -90,6 +150,9 @@ pub(super) struct Cache<'a> {
     now: u64,
     // The digest of the index this run builds, which the reports it stores are valid under.
     run: u64,
+    // The digest the next run finds those reports under, which differs once the index read other installed modules than
+    // the last run did.
+    stored_run: u64,
     // The package's `full` text, read the first time a run shows `full` output, and the file it is written to.
     rendered: OnceLock<FxHashMap<String, Rendered>>,
     rendered_path: PathBuf,
@@ -98,28 +161,6 @@ pub(super) struct Cache<'a> {
 }
 
 impl<'a> Cache<'a> {
-    fn new(package_root: &'a Path, stored: &'a Stored, run: u64) -> Self {
-        let archived = stored.bytes.as_ref().and_then(|bytes| {
-            rkyv::access::<ArchivedPackageCache, rkyv::rancor::Error>(bytes)
-                .inspect_err(|error| warn_user!("Failed to read cache file `{}`: {error}", stored.path.display()))
-                .ok()
-                .filter(|archived| archived.package_root.as_slice() == package_root.as_os_str().as_encoded_bytes())
-        });
-        Self {
-            path: stored.path.clone(),
-            package_root,
-            archived,
-            seen: Mutex::new(FxHashSet::default()),
-            changes: Mutex::new(Vec::new()),
-            now: u64::try_from(SystemTime::UNIX_EPOCH.elapsed().map_or(0, |elapsed| elapsed.as_millis()))
-                .unwrap_or(u64::MAX),
-            run,
-            rendered: OnceLock::new(),
-            rendered_path: stored.rendered.clone(),
-            texts: Mutex::new(Vec::new()),
-        }
-    }
-
     // The import facts of a file that has not changed since they were cached, unless their ranges do not fit the file.
     pub(super) fn facts(&self, path: &Path, key: FileKey) -> Option<FileFacts> {
         let stored = self.get(path, key)?.facts.as_ref()?;
@@ -132,9 +173,10 @@ impl<'a> Cache<'a> {
             .filter(|facts| facts.fits(key.length))
     }
 
-    pub(super) fn set_facts(&self, path: &Path, key: FileKey, facts: &FileFacts) {
+    // `deferral` is the file source's `Deferral`, kept so a later run need not read the file to tell.
+    pub(super) fn set_facts(&self, path: &Path, key: FileKey, facts: &FileFacts, deferral: Deferral) {
         let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(facts).expect("facts archive into memory");
-        self.update(path, key, ChangeData::Facts(bytes.to_vec()));
+        self.update(path, key, ChangeData::Facts(bytes.to_vec(), deferral));
     }
 
     // A file whose content, settings and slice of the project index, which `fingerprint` stands for, match a cached
@@ -273,11 +315,7 @@ impl<'a> Cache<'a> {
     }
 
     fn get(&self, path: &Path, key: FileKey) -> Option<&'a ArchivedFileCache> {
-        let relative = self.relative(path)?;
-        let file = self.archived?.files.get(relative)?;
-        if file.key.to_native() != key.hash {
-            return None;
-        }
+        let (relative, file) = unchanged(self.archived, self.package_root, path, key)?;
         recorded(&self.seen).insert(relative.to_owned());
         Some(file)
     }
@@ -289,8 +327,11 @@ impl<'a> Cache<'a> {
     }
 
     fn relative<'b>(&self, path: &'b Path) -> Option<&'b str> {
-        // A file's cache is its package's, or its directory's outside a package, so the file lies under the root.
-        path.strip_prefix(self.package_root).expect("a file lies under its cache's root").to_str()
+        relative(self.package_root, path)
+    }
+
+    pub(super) fn store_under(&mut self, run: u64) {
+        self.stored_run = run;
     }
 
     // Ruff's `persist`: files not seen for 30 days are dropped, and the cache goes to a temporary file renamed over the
@@ -305,7 +346,7 @@ impl<'a> Cache<'a> {
     fn write(&mut self) -> Result<()> {
         let changes = std::mem::take(&mut *recorded(&self.changes));
         let texts = std::mem::take(&mut *recorded(&self.texts));
-        if changes.is_empty() && texts.is_empty() {
+        if changes.is_empty() && texts.is_empty() && self.stored_run == self.run {
             return Ok(());
         }
         let now = self.now;
@@ -335,7 +376,10 @@ impl<'a> Cache<'a> {
                 })
                 .or_insert_with(|| FileCache::new(key, now));
             match data {
-                ChangeData::Facts(facts) => file.facts = Some(facts),
+                ChangeData::Facts(facts, deferral) => {
+                    file.facts = Some(facts);
+                    file.deferral = deferral;
+                }
                 ChangeData::Clean(fingerprint, index, unparsed) => {
                     file.clean = Some(fingerprint);
                     file.unparsed = unparsed;
@@ -351,6 +395,11 @@ impl<'a> Cache<'a> {
                     file.settled = Some(Settled::new(fingerprint, &withdrawn));
                 }
                 ChangeData::Index(index) => file.index = Some(index),
+            }
+        }
+        for index in package.files.values_mut().filter_map(|file| file.index.as_mut()) {
+            if index.run == self.run {
+                index.run = self.stored_run;
             }
         }
         let directory = self.path.parent().expect("a cache file lies in the build directory");
@@ -437,6 +486,8 @@ struct FileCache {
     // The file's `FileFacts`, archived on their own: writing the cache reads back every file it keeps, and bytes copy
     // where the facts' strings and lists would each be rebuilt.
     facts: Option<Vec<u8>>,
+    // What the file's source may make lazy, read in place where the facts would need rebuilding.
+    deferral: Deferral,
     // The fingerprint the file last linted clean under. A file that does not parse also lints clean, and `unparsed`
     // marks it, since its warning shows on every run.
     clean: Option<u64>,
@@ -453,6 +504,7 @@ impl FileCache {
             key,
             last_seen: AtomicU64::new(now),
             facts: None,
+            deferral: Deferral::default(),
             clean: None,
             unparsed: false,
             settled: None,
@@ -481,7 +533,7 @@ struct Change {
 }
 
 enum ChangeData {
-    Facts(Vec<u8>),
+    Facts(Vec<u8>, Deferral),
     Clean(u64, IndexKey, bool),
     Findings(u64, Vec<Report>, IndexKey),
     Settled(u64, Withdrawn),
@@ -497,7 +549,7 @@ mod tests {
     use test_case::test_case;
 
     use super::report::{ArchivedFindings, Findings, Report};
-    use super::{Cache, FileCache, PackageCache, Stored};
+    use super::{Deferral, FileCache, PackageCache, Stored, Unrun};
     use crate::project::cache::FileKey;
     use crate::project::{FileFacts, Parts};
 
@@ -523,7 +575,7 @@ mod tests {
         archive.extend_from_slice(&rkyv::to_bytes::<rkyv::rancor::Error>(&package).expect("serialize"));
         let stored = Stored { path: root.join("cache"), bytes: Some(archive), rendered: root.join("rendered") };
 
-        let cache = Cache::new(root, &stored, 0);
+        let cache = Unrun::new(root, &stored).run_under(0);
 
         assert_eq!(cache.facts(&root.join("module.py"), FileKey { hash: 7, length: 10 }).is_some(), read_back);
     }
@@ -542,10 +594,11 @@ mod tests {
                 let path = root.join("module.py");
                 // The small archive fails on flush. The large one fills the buffer during serialization.
                 for size in [1, 128 * 1024] {
-                    let mut cache = Cache::new(root, &stored, 0);
+                    let mut cache = Unrun::new(root, &stored).run_under(0);
                     let source = format!("{} = 1\n", "V".repeat(size));
                     let facts = FileFacts::collect(&path, &source, None, None, Parts::default()).expect("valid source");
-                    cache.set_facts(&path, FileKey { hash: 7, length: source.len() as u64 }, &facts);
+                    let key = FileKey { hash: 7, length: source.len() as u64 };
+                    cache.set_facts(&path, key, &facts, Deferral::default());
                     let error = cache.write().expect_err("the cache cannot grow");
                     assert_eq!(error.to_string(), "Failed to write serialized cache to temporary file.");
                     assert!(!stored.path.exists());
@@ -566,7 +619,7 @@ mod tests {
         let directory = tempfile::TempDir::new().expect("temporary directory");
         let root = directory.path();
         let stored = Stored { path: root.join("cache"), bytes: None, rendered: root.join("rendered") };
-        let cache = Cache::new(root, &stored, 0);
+        let cache = Unrun::new(root, &stored).run_under(0);
         let rule = Rule::ALL[0];
         let file = SourceFileBuilder::new("module.py", "VALUE = 1\n").finish();
         let mut diagnostic =

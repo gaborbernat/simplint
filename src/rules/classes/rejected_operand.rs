@@ -6,51 +6,22 @@ use ruff_text_size::Ranged;
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::lint::walker::{Scope, Walker};
+use crate::syntax::{COMPARISON_DUNDERS, OPERATOR_DUNDERS};
 
-// The comparison and binary operator methods, for which `NotImplemented` lets Python try the other operand's method.
-const OPERATORS: [&str; 34] = [
-    "__eq__",
-    "__ne__",
-    "__lt__",
-    "__le__",
-    "__gt__",
-    "__ge__",
-    "__add__",
-    "__sub__",
-    "__mul__",
-    "__matmul__",
-    "__truediv__",
-    "__floordiv__",
-    "__mod__",
-    "__divmod__",
-    "__pow__",
-    "__lshift__",
-    "__rshift__",
-    "__and__",
-    "__xor__",
-    "__or__",
-    "__radd__",
-    "__rsub__",
-    "__rmul__",
-    "__rmatmul__",
-    "__rtruediv__",
-    "__rfloordiv__",
-    "__rmod__",
-    "__rdivmod__",
-    "__rpow__",
-    "__rlshift__",
-    "__rrshift__",
-    "__rand__",
-    "__rxor__",
-    "__ror__",
-];
+// The comparison and binary operator methods, for which `NotImplemented` lets Python try the other operand's method;
+// an in-place method falls back to the binary one instead.
+fn is_operator(name: &str) -> bool {
+    COMPARISON_DUNDERS.contains(&name)
+        || matches!(name, "__divmod__" | "__rdivmod__")
+        || OPERATOR_DUNDERS.iter().any(|(_, [left, right, _])| *left == name || *right == name)
+}
 
 pub fn statement<'a>(walker: &mut Walker<'_, 'a>, stmt: &'a Stmt) {
     let Stmt::FunctionDef(function) = stmt else {
         return;
     };
     let name = function.name.as_str();
-    if !matches!(walker.scopes().last(), Some(Scope::Class(_))) || !OPERATORS.contains(&name) {
+    if !matches!(walker.scopes().last(), Some(Scope::Class(_))) || !is_operator(name) {
         return;
     }
     let Some(other) = function.parameters.args.get(1).or_else(|| function.parameters.posonlyargs.get(1)) else {

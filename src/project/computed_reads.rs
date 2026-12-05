@@ -14,7 +14,7 @@ pub(crate) struct ComputedReads {
     prefixes: BTreeSet<String>,
 }
 
-pub(crate) enum Reach {
+pub(crate) enum ComputedRead {
     Any,
     Prefix(String),
 }
@@ -30,17 +30,17 @@ impl ComputedReads {
         reads
     }
 
-    pub(crate) fn read(expr: &Expr) -> Option<Reach> {
+    pub(crate) fn read(expr: &Expr) -> Option<ComputedRead> {
         if let Some(attribute) = expr.as_attribute_expr() {
-            return (attribute.attr.as_str() == "__dict__").then_some(Reach::Any);
+            return (attribute.attr.as_str() == "__dict__").then_some(ComputedRead::Any);
         }
         if let Some((_, name)) = attribute_call(expr, &["getattr"]) {
             return (!name.is_string_literal_expr())
-                .then(|| Self::literal_prefix(name).map_or(Reach::Any, Reach::Prefix));
+                .then(|| Self::literal_prefix(name).map_or(ComputedRead::Any, ComputedRead::Prefix));
         }
         let ast::ExprCall { func, .. } = expr.as_call_expr()?;
         match func.as_name_expr()?.id.as_str() {
-            "vars" | "dir" => Some(Reach::Any),
+            "vars" | "dir" => Some(ComputedRead::Any),
             _ => None,
         }
     }
@@ -60,10 +60,10 @@ impl ComputedReads {
         prefix.contains(|char: char| char != '_').then(|| prefix.to_owned())
     }
 
-    pub(crate) fn insert(&mut self, read: Reach) {
+    pub(crate) fn insert(&mut self, read: ComputedRead) {
         match read {
-            Reach::Any => self.any = true,
-            Reach::Prefix(prefix) => _ = self.prefixes.insert(prefix),
+            ComputedRead::Any => self.any = true,
+            ComputedRead::Prefix(prefix) => _ = self.prefixes.insert(prefix),
         }
     }
 

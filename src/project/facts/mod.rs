@@ -1,17 +1,33 @@
 mod api_reached;
+mod bodies;
 mod caught;
+mod defers;
 mod doctests;
+mod effects;
 mod fixtures;
+mod forms;
+mod guards;
+mod harmless_table;
 mod loaded;
 mod module_reads;
 mod patches;
+mod protocols;
+mod rebinding;
 mod runtime;
 mod scan;
 mod statements;
+mod values;
 mod visitor;
 
+pub(crate) use defers::{Deferral, ListedEntry, ListedModule, lazy_modules_value, listed_entries, may_name};
 pub(crate) use doctests::doctest_code;
+pub(crate) use effects::{CHROOTS, CODE_RUNNERS, FINALIZER, IMPORT_HOOK, SYS_MODULES, is_own_entry};
 pub(in crate::project) use fixtures::PYTEST_PLUGINS_REQUEST;
+pub(in crate::project) use harmless_table::{
+    ABSTRACT_BASE_MODULES, CONTAINERS, Calls, ENUM_HOOKS, HARMLESS_CONTEXT_MANAGERS, HARMLESS_METACLASSES,
+    NAMED_TUPLE_HELPERS, NAMED_TUPLE_HOOKS, PLAIN_BASES, PROPERTIES, READ_ONLY_METHODS, changes_its_receiver,
+    harmless_callable,
+};
 
 use crate::project::computed_reads::ComputedReads;
 use crate::syntax::is_main_guard;
@@ -23,6 +39,7 @@ use std::path::Path;
 
 use itertools::Itertools;
 use ruff_cache::{CacheKey, CacheKeyHasher};
+use ruff_python_ast::helpers::map_subscript;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr, ModModule, Stmt};
 use ruff_python_parser::{Parsed, parse_module};
@@ -31,7 +48,16 @@ use rustc_hash::FxHashMap;
 
 use self::api_reached::interface;
 pub(crate) use self::api_reached::{Closure, Definition};
+pub(super) use self::bodies::{
+    Applied, Arguments, Binding, Bodies, Body, Call, Callee, Form, Hazard, Holds, MODULE_ATTRIBUTES, Mutated, Returns,
+    Shape, Strict, Use,
+};
+use self::effects::WholeFile;
+pub use self::effects::{Change, Effect};
+pub(super) use self::effects::{LoadCall, LoadEffects, Reach, process_call};
+pub(super) use self::forms::{HASH, INDEX, ITERATE, MAPPING, ORDER, TRUTH};
 use self::module_reads::{DynamicReads, dynamic_modules, module_reads};
+pub(super) use self::protocols::{Protocol, Side};
 use self::runtime::{Runs, constants};
 use self::scan::{Scan, string_words};
 use self::statements::statements;
@@ -39,7 +65,8 @@ pub(crate) use self::statements::{Statement, statement_texts};
 use self::visitor::{FactVisitor, grouped, top_level_bindings};
 pub(crate) use self::visitor::{FromImport, ImportBinding, qualified};
 use super::constructors::{CallContexts, Constructors};
-use super::receivers::{AttributeWrites, module_name};
+use super::is_stub;
+use super::receivers::{AttributeWrites, module_name, module_parts};
 use crate::syntax::{Exports, dunder_all, module_statements, yields};
 
 #[derive(Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
@@ -48,6 +75,8 @@ pub struct FileFacts {
     pub(super) declared: Vec<String>,
     pub(super) assigned_attributes: Vec<String>,
     pub(super) module_writes: Vec<ModuleNames>,
+    pub(super) module_rebinds: Vec<ModuleNames>,
+    pub(super) module_fills: Vec<ModuleNames>,
     pub(super) module_reads: Vec<String>,
     pub(super) base_classes: Vec<String>,
     pub(super) mixins: Vec<String>,
@@ -85,6 +114,9 @@ pub struct FileFacts {
     pub(super) imported_modules: Vec<String>,
     pub(super) interface: Vec<Definition>,
     pub(super) runtime_imports: Vec<ImportSite>,
+    pub(super) load_effects: LoadEffects,
+    pub(super) import_guards: Vec<guards::ImportGuard>,
+    pub(super) bodies: Bodies,
     pub(super) statements: Vec<Statement>,
     pub(super) parts: Parts,
     // Store words together so the cache can read them back in one allocation.
@@ -124,30 +156,25 @@ impl FileFacts {
         parts: Parts,
         parsed: &Parsed<ModModule>,
     ) -> Self {
+        let body = &parsed.syntax().body;
         // A file outside any package has no module path, so its relative imports resolve against its importable path.
         let mut visitor = FactVisitor::new(
             path,
             module_path.or(importable),
             module_name(module_path.or(importable), path),
             parts,
-            constants(&parsed.syntax().body),
+            constants(body),
         );
-        visitor.visit_body(&parsed.syntax().body);
+        visitor.visit_body(body);
         visitor.finish_module();
-        let classes = module_classes(&parsed.syntax().body, &visitor);
+        let classes = module_classes(body, &visitor);
         // A stub publishes what it declares, so its names are the API of the module it describes.
-        let declared = if path.extension().is_some_and(|extension| extension == "pyi") {
-            parsed.syntax().body.iter().flat_map(declared_names).collect()
-        } else {
-            Vec::new()
-        };
-        let attribute_writes =
-            AttributeWrites::collect(&parsed.syntax().body, &visitor.aliases, &module_name(module_path, path));
-        let mut scan = Scan::of(&parsed.syntax().body, parts);
+        let declared = if is_stub(path) { body.iter().flat_map(declared_names).collect() } else { Vec::new() };
+        let attribute_writes = AttributeWrites::collect(body, &visitor.aliases, &module_name(module_path, path));
+        let mut scan = Scan::of(body, parts, WholeFile::for_parts(parts, path, visitor.module_path, &visitor.aliases));
         let constructors = constructors(path, (source, parsed), &visitor, parts, &mut scan);
         // A module whose spec no static path resolves reads names of any module, as a computed import does.
-        let mut modules = scan.modules;
-        modules.extend(visitor.unknown_modules.iter().cloned());
+        let modules = scan.modules.iter().chain(&visitor.unknown_modules).cloned().collect();
         let reads = module_reads(&parsed.syntax().body, &modules)
             .into_iter()
             .chain(visitor.unresolved_globals.iter().cloned())
@@ -174,10 +201,15 @@ impl FileFacts {
             other => visitor.qualified(other),
         });
         Self {
+            load_effects: LoadEffects::collect(parts, parsed, source, path, visitor.module_path, scan.whole.take()),
+            import_guards: guards::import_guards(parts, body, source, visitor.module_path),
+            bodies: Bodies::collect(parts, &parsed.syntax().body, &visitor.live_aliases, visitor.module_path, path),
             names: visitor.names.map(grouped),
             declared,
             assigned_attributes: visitor.assigned_attributes,
             module_writes: grouped(visitor.module_writes),
+            module_rebinds: grouped(visitor.module_rebinds),
+            module_fills: grouped(visitor.module_fills),
             module_reads: reads,
             base_classes: visitor.base_classes,
             mixins: visitor.mixins,
@@ -207,11 +239,7 @@ impl FileFacts {
             class_tuples: visitor.class_tuples,
             classes,
             functions: module_functions(&parsed.syntax().body),
-            signatures: if parts.has(Parts::SIGNATURES) {
-                module_signatures(&parsed.syntax().body)
-            } else {
-                Vec::new()
-            },
+            signatures: if parts.has(Parts::SIGNATURES) { module_signatures(body) } else { Vec::new() },
             plain_modules: visitor.plain_modules,
             imported_modules: visitor.imported_modules.into_iter().collect(),
             interface: interface(&parsed.syntax().body),
@@ -322,12 +350,33 @@ pub struct ClassBases {
     pub(super) methods: Vec<String>,
 }
 
+impl LoadEffects {
+    // An installed module's effects, read from its own source alone: its imports are not followed, and the effects that
+    // need the whole run, a subclass another module walks or a companion stub, are not looked for.
+    pub(in crate::project) fn of_installed(path: &Path, source: &str, module: &str) -> Option<Self> {
+        let parsed = parse_module(source).ok()?;
+        let mut module_path: Vec<String> = module.split('.').map(str::to_owned).collect();
+        if path.file_stem().is_some_and(|stem| stem == "__init__") {
+            module_path.push("__init__".to_owned());
+        }
+        let body = &parsed.syntax().body;
+        let mut visitor =
+            FactVisitor::new(path, Some(&module_path), module.to_owned(), Parts::LOAD_EFFECTS, constants(body));
+        visitor.visit_body(body);
+        visitor.finish_module();
+        let whole = WholeFile::for_parts(Parts::LOAD_EFFECTS, path, visitor.module_path, &visitor.aliases);
+        let whole = Scan::of(body, Parts::LOAD_EFFECTS, whole).whole;
+        Some(Self::collect(Parts::LOAD_EFFECTS, &parsed, source, path, visitor.module_path, whole))
+    }
+}
+
 fn module_classes(body: &[Stmt], imports: &FactVisitor<'_>) -> Vec<ClassBases> {
     module_statements(body)
         .filter_map(Stmt::as_class_def_stmt)
         .map(|class| ClassBases {
             name: class.name.to_string(),
-            bases: class.bases().iter().filter_map(|base| imports.class_path(base)).collect(),
+            // A generic base, as `Base[int]`, subclasses the class it parameterizes.
+            bases: class.bases().iter().filter_map(|base| imports.class_path(map_subscript(base))).collect(),
             methods: class
                 .body
                 .iter()
@@ -396,12 +445,34 @@ fn declared_names(stmt: &Stmt) -> Vec<String> {
     }
 }
 
+// The name `importlib.import_module(name)` or `importlib.import_module(name, package)` imports, with the package a
+// relative name resolves against: the module's `__package__`, the package that holds it or a package's own, or its
+// `__name__`, the module itself or the package an `__init__` defines. `binds` tells whether the code rebinds one.
+fn import_module_arguments<'a, 'p>(
+    arguments: &'a ast::Arguments,
+    module_path: Option<&'p [String]>,
+    binds: impl Fn(&str) -> bool,
+) -> Option<(&'a Expr, Option<&'p [String]>)> {
+    match (&arguments.args[..], &arguments.keywords[..]) {
+        ([name], []) => Some((name, None)),
+        ([name, Expr::Name(package)], []) if !binds(package.id.as_str()) => {
+            let package = match package.id.as_str() {
+                "__package__" => module_path.and_then(<[String]>::split_last).map(|(_, package)| package),
+                "__name__" => module_path.map(module_parts),
+                _ => return None,
+            };
+            Some((name, package))
+        }
+        _ => None,
+    }
+}
+
 fn constructors(
     path: &Path,
     (source, parsed): (&str, &Parsed<ModModule>),
     imports: &FactVisitor,
     parts: Parts,
-    scan: &mut Scan<'_>,
+    scan: &mut Scan<'_, '_>,
 ) -> Constructors {
     let body = &parsed.syntax().body;
     let contexts = if parts.has(Parts::CALL_CONTEXTS) {
@@ -452,7 +523,7 @@ pub(super) fn source_digest(source: &str) -> u64 {
 // Some rules need another tree walk or extra allocations. Reuse cached facts only if they include every part requested
 // this time.
 #[derive(Clone, Copy, Default, PartialEq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
-pub struct Parts(u16);
+pub struct Parts(u32);
 
 impl CacheKey for Parts {
     fn cache_key(&self, state: &mut CacheKeyHasher) {
@@ -470,6 +541,7 @@ impl Parts {
     pub const DOCTESTS: Self = Self(1 << 4);
     pub const CAUGHT: Self = Self(1 << 5);
     pub const RUNTIME_IMPORTS: Self = Self(1 << 6);
+    pub const LOAD_EFFECTS: Self = Self(1 << 7);
     // A string can refer to a module variable by name even when no Python expression reads it.
     pub const STRING_WORDS: Self = Self(1 << 8);
     pub const GLOBAL_NAMES: Self = Self(1 << 9);
@@ -481,10 +553,35 @@ impl Parts {
     pub const SIGNATURES: Self = Self(1 << 13);
     // A conftest can register a mark indirectly through an alias such as `C_EXT = pytest.mark.c_extension`.
     pub const BOUND_MARKS: Self = Self(1 << 14);
+    // What module-level statements call in other modules, and what each function's body does when called.
+    pub const LOAD_CALLS: Self = Self(1 << 15);
+    // The load effects of every module-level import, even in a file that defers nothing yet, which a rule reads to list
+    // an import to defer or to make a guarded one lazy.
+    pub const EVERY_IMPORT: Self = Self(1 << 16);
+    // The load effects of every module-level import of a file with a module-level `if` that only imports, which a
+    // rule reads to make the imports a `TYPE_CHECKING` test guards lazy.
+    pub const GUARDED_IMPORTS: Self = Self(1 << 17);
+    // The load effects of every module-level import of a file that defers one, which the rules that check deferred
+    // imports read.
+    pub const DEFERRED_IMPORTS: Self = Self(1 << 18);
+
+    // What the load-effect rules read, which a run with no import to defer does without.
+    pub const LOAD: Self = Self(
+        Self::LOAD_EFFECTS.0
+            | Self::LOAD_CALLS.0
+            | Self::EVERY_IMPORT.0
+            | Self::GUARDED_IMPORTS.0
+            | Self::DEFERRED_IMPORTS.0,
+    );
 
     #[must_use]
     pub fn with(self, part: Self) -> Self {
         Self(self.0 | part.0)
+    }
+
+    #[must_use]
+    pub fn without(self, part: Self) -> Self {
+        Self(self.0 & !part.0)
     }
 
     // Duplicate-code excludes test modules, so their statements never enter a comparison.

@@ -23,6 +23,11 @@ impl FileIds {
         &self.paths[id.0 as usize]
     }
 
+    // The stub beside the file, as a compiled module's declarations sit in.
+    pub(super) fn stub_of(&self, id: FileId) -> Option<FileId> {
+        self.get(&self.path(id).with_extension("pyi"))
+    }
+
     // Keep existing snapshots valid when interning a new path.
     pub(super) fn intern(files: &mut Arc<Self>, path: &Path) -> FileId {
         if let Some(id) = files.ids.get(path) {

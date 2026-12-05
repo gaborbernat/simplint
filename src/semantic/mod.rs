@@ -294,6 +294,28 @@ impl<'a> Semantic<'a> {
         self.model.scopes.iter().filter_map(|scope| scope.get(name)).any(|id| !self.model.binding(id).kind.is_builtin())
     }
 
+    // Where the module scope binds `name` to a value, in source order; a deletion or a bare annotation binds none.
+    pub fn module_values(&self, name: &str) -> impl Iterator<Item = TextRange> {
+        let mut ranges: Vec<TextRange> = self
+            .model
+            .global_scope()
+            .get_all(name)
+            .map(|id| self.model.binding(id))
+            .filter(|binding| {
+                !matches!(
+                    binding.kind,
+                    RuffBindingKind::Deletion
+                        | RuffBindingKind::Annotation
+                        | RuffBindingKind::Builtin
+                        | RuffBindingKind::UnboundException(_)
+                )
+            })
+            .map(|binding| binding.range)
+            .collect();
+        ranges.sort_by_key(Ranged::start);
+        ranges.into_iter()
+    }
+
     pub fn class_of_binding(&self, binding: &RuffBinding<'a>) -> Option<&'a ast::StmtClassDef> {
         if !matches!(binding.kind, RuffBindingKind::ClassDefinition(_)) {
             return None;

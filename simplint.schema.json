@@ -216,6 +216,15 @@
       "description": "The `[tool.simplint.imports]` table.",
       "type": "object",
       "properties": {
+        "filter-lazy-effects": {
+          "description": "Which effects `side-effect-lazy-import` (`SMP318`), `uncertain-lazy-import` (`SMP319`) and\n`order-dependent-lazy-import` (`SMP320`) report. What `SMP318` and `SMP320` report also keeps an import eager\nfor `missing-lazy-module` (`SMP314`) and `up-type-checking-lazy-import` (`SMP306`). Each entry is\n`action:subject:kind:module`: `error` or `ignore`, a glob on what the report names, a rule, tier, family or\ndetector, and a glob on the module it blames. Trailing fields may be left out and an empty field matches\nanything. The entries follow the built-in ones, which report all but the `unproven` and `unknown` tiers, and the\nlast entry that matches decides.",
+          "type": [
+            "array"
+          ],
+          "items": {
+            "$ref": "#/definitions/LazyFilterEntry"
+          }
+        },
         "module-attribute-scope": {
           "description": "Modules to check with `module-attribute-import` (`SMP304`). Use `\"project\"` for modules in the run, `\"stdlib\"`\nfor standard-library modules or `\"third-party\"` for other external imports. A dotted module name includes its\nsubmodules. For external imports, the rule respects Ruff's `flake8-import-conventions` aliases and `banned-from`.",
           "type": [
@@ -234,6 +243,14 @@
             "type": "string"
           }
         },
+        "python": {
+          "description": "The Python environment whose installed packages `up-type-checking-lazy-import` (`SMP306`),\n`missing-lazy-module` (`SMP314`) and `side-effect-lazy-import` (`SMP318`) read: its directory or the interpreter\ninside it, relative to the project root. Without it, simplint reads ty's `environment.python` from `ty.toml` or\n`[tool.ty]`, else finds the environment as ty does: `VIRTUAL_ENV`, an active Conda or Pixi environment, `.venv`\nin the project root, a base Conda environment, then `python3` or `python` on `PATH`. `false` reads no\nenvironment, ty's setting included. No interpreter is started.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PythonOption"
+            }
+          ]
+        },
         "require-lazy-modules": {
           "description": "Check eligible imports with `missing-lazy-module` (`SMP314`) even in modules without `__lazy_modules__`.\nBy default the rule requires an existing list. It skips Python 3.15 and later targets.",
           "type": [
@@ -242,6 +259,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "LazyFilterEntry": {
+      "description": "`action:subject:kind:module`, as `ignore:atexit.register:process-call:app.*`: the action `error` or `ignore`, a glob on the subject, a rule, tier, family or detector, and a glob on the module; trailing fields may be left out, and an empty one matches anything.",
+      "type": "string",
+      "pattern": "^(error|ignore)(:[^:]*){0,3}$"
     },
     "LogicOptions": {
       "description": "The `[tool.simplint.logic]` table.",
@@ -351,6 +373,16 @@
         "application"
       ]
     },
+    "PythonOption": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "const": false
+        }
+      ]
+    },
     "RuleSelector": {
       "type": "string",
       "enum": [
@@ -398,6 +430,10 @@
         "SMP315",
         "SMP316",
         "SMP317",
+        "SMP318",
+        "SMP319",
+        "SMP32",
+        "SMP320",
         "SMP4",
         "SMP40",
         "SMP401",
@@ -620,6 +656,7 @@
         "module-variable-prefix",
         "mutable-module-constant",
         "numeric-ignore",
+        "order-dependent-lazy-import",
         "parametrize-without-id",
         "private-import-path",
         "range-len-loop",
@@ -645,6 +682,7 @@
         "shadowed-except-handler",
         "shared-mutable-repetition",
         "side-effect-expression",
+        "side-effect-lazy-import",
         "single-caller-helper",
         "single-letter-name",
         "single-use-variable",
@@ -668,6 +706,7 @@
         "too-many-attributes",
         "unawaited-coroutine",
         "unbound-super",
+        "uncertain-lazy-import",
         "uncollected-test-module",
         "undeclared-dependency",
         "undocumented-public-api",

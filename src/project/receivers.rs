@@ -10,7 +10,7 @@ use super::facts::qualified;
 use crate::syntax::{MOCK_CLASSES, last_dotted_segment};
 use crate::syntax::{
     alias_root_binding, instance_writes, is_classmethod, is_name, last_segment, module_statements, pattern_capture,
-    receiver,
+    receiver, visit_class_header, visit_function_header,
 };
 
 // An access such as `type(obj).timeout` may target any class when the type of obj is unknown.
@@ -97,13 +97,7 @@ impl<'a> Visitor<'a> for Collector<'a, '_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
             Stmt::FunctionDef(function) => {
-                for decorator in &function.decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                self.visit_parameters(&function.parameters);
-                if let Some(returns) = &function.returns {
-                    self.visit_annotation(returns);
-                }
+                visit_function_header(self, function);
                 let bindings = self.bindings(&function.body, &self.parameters(function));
                 self.scopes.push(Scope { kind: ScopeKind::Plain, bindings });
                 self.visit_body(&function.body);
@@ -129,12 +123,7 @@ impl<'a> Visitor<'a> for Collector<'a, '_> {
                 if class.bases().len() > 1 {
                     self.writes.unslottable_bases.extend(bases);
                 }
-                for decorator in &class.decorator_list {
-                    self.visit_decorator(decorator);
-                }
-                if let Some(arguments) = &class.arguments {
-                    self.visit_arguments(arguments);
-                }
+                visit_class_header(self, class);
                 let bindings = self.bindings(&class.body, &[]);
                 self.scopes.push(Scope { kind: ScopeKind::Class { name: class.name.as_str(), members }, bindings });
                 self.visit_body(&class.body);

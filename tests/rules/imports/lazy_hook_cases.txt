@@ -1,0 +1,506 @@
+=== noise/decorator_filling_a_shared_attribute_through_a_helper
+reports SMP319:unproven-decorator-call; by default nothing
+--- pkg/marks.py
+class Base:
+    seen = []
+
+
+def do_replace(cls):
+    cls.seen.append(cls)
+    return cls
+
+
+def rich_repr(cls):
+    return do_replace(cls)
+--- pkg/target.py
+from pkg.marks import Base, rich_repr
+
+
+@rich_repr
+class Color(Base):
+    pass
+=== noise/module_getattr_caching_another_value
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def __getattr__(name):
+    if (module := _EXPORTS.get(name)) is None:
+        raise AttributeError(name)
+    value = getattr(import_module(module, __name__), name)
+    globals()[name] = module
+    return value
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_exporting_from_a_filled_table
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def extend(name, module):
+    _EXPORTS[name] = module
+
+
+def __getattr__(name):
+    if (module := _EXPORTS.get(name)) is None:
+        raise AttributeError(name)
+    return getattr(import_module(module, __name__), name)
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_importing_past_the_top_package: return getattr(import_module("....lock", __name__), name)
+=== noise/module_getattr_importing_relatively_without_a_package: return getattr(import_module(".lock"), name)
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+
+def __getattr__(name):
+    $
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_reading_a_table_of_a_class
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+
+class Registry:
+    EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def __getattr__(name):
+    return getattr(import_module(Registry.EXPORTS[name], __name__), name)
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_importing_a_class_by_its_dotted_name
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+
+class Holder:
+    pass
+
+
+def __getattr__(name):
+    return getattr(import_module("pkg.soft.Holder"), name)
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_caching_a_call
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": ".lock"}
+
+
+def __getattr__(name):
+    globals()[name] = getattr(import_module(_EXPORTS[name], __name__), name)
+    return globals()[name]
+--- pkg/soft/lock.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_table_naming_past_the_top_package
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+_EXPORTS = {"SoftFileLock": "....lock"}
+
+
+def __getattr__(name):
+    return getattr(import_module(_EXPORTS[name], __name__), name)
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_read_only_view_of_a_name
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+from types import MappingProxyType
+
+_RAW = {"SoftFileLock": "._exclusive"}
+_EXPORTS = MappingProxyType(_RAW)
+
+
+def __getattr__(name):
+    return getattr(import_module(_EXPORTS[name], __name__), name)
+--- pkg/soft/_exclusive.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_empty_read_only_view
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+from types import MappingProxyType
+
+_EXPORTS = MappingProxyType()
+
+
+def __getattr__(name):
+    return getattr(import_module(_EXPORTS[name], __name__), name)
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_read_only_table_keyed_by_an_object
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+from types import MappingProxyType
+
+
+class Key:
+    def __hash__(self):
+        return 0
+
+
+_EXPORTS = MappingProxyType({Key(): "._exclusive"})
+
+
+def __getattr__(name):
+    if (module := _EXPORTS.get(name)) is None:
+        raise AttributeError(name)
+    return getattr(import_module(module, __name__), name)
+--- pkg/soft/_exclusive.py
+class SoftFileLock:
+    pass
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== noise/module_getattr_importing_its_own_package
+reports SMP319:module-getattr; by default nothing
+--- pkg/soft/__init__.py
+from importlib import import_module
+
+
+def __getattr__(name):
+    return getattr(import_module(".", __name__), name)
+--- pkg/target.py
+from pkg.soft import SoftFileLock
+=== s5/m_deco_factory
+reports SMP319:unsafe-decorator-call
+--- pkg/other.py
+REG = []
+def deco(name):
+    def inner(fn):
+        REG.append(fn)
+        return fn
+    return inner
+--- pkg/target.py
+from pkg.other import deco
+@deco("x")
+def g():
+    pass
+=== s5/m_own_init_subclass
+reports SMP319:init-subclass
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class Base:
+    def __init_subclass__(cls):
+        f()
+class Sub(Base):
+    pass
+=== s5/meta_init
+reports SMP319:metaclass
+--- pkg/other.py
+REG = []
+class Meta(type):
+    def __init__(cls, name, bases, ns):
+        REG.append(name)
+        super().__init__(name, bases, ns)
+--- pkg/target.py
+from pkg.other import Meta
+class X(metaclass=Meta):
+    pass
+=== s5/meta_prepare
+reports SMP319:metaclass
+--- pkg/other.py
+REG = []
+class Meta(type):
+    @classmethod
+    def __prepare__(mcs, name, bases, **kw):
+        REG.append(name)
+        return {}
+--- pkg/target.py
+from pkg.other import Meta
+class X(metaclass=Meta):
+    pass
+=== fp/de_other_registry
+reports SMP319:unsafe-decorator-call
+--- pkg/other.py
+REGISTRY = []
+
+
+def register(func):
+    REGISTRY.append(func)
+    return func
+--- pkg/target.py
+from .other import register
+
+
+@register
+def job() -> None:
+    return None
+=== fp/sc_init_subclass_other
+reports SMP319:init-subclass
+--- pkg/base.py
+REGISTRY = []
+
+
+class Base:
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        REGISTRY.append(cls)
+--- pkg/target.py
+from .base import Base
+
+
+class Child(Base):
+    pass
+=== leak/n_registry_decorator_other_module
+reports SMP319:unknown-object,SMP319:unsafe-decorator-call
+--- pkg/other.py
+LOG = []
+--- pkg/plugins.py
+from pkg.registry import register
+from pkg import other
+@register
+def go():
+    other.LOG.append("go")
+--- pkg/registry.py
+HANDLERS = {}
+def register(func):
+    HANDLERS[func.__name__] = func
+    return func
+--- pkg/target.py
+import pkg.plugins
+from pkg.registry import HANDLERS
+HANDLERS["go"]()
+=== gap/hook_metaclass_prepare
+reports SMP319:metaclass
+--- pkg/other.py
+LOG = []
+
+
+class Meta(type):
+    @classmethod
+    def __prepare__(mcs, name, bases):
+        LOG.append(1)
+        return {}
+--- pkg/target.py
+from pkg import other
+
+
+class C(metaclass=other.Meta):
+    pass
+
+=== gap/list_fed_to_decorator_factory
+reports SMP319:unproven-decorator-call
+--- pkg/helper.py
+REGISTRY = []
+
+
+def register(target):
+    def wrap(func):
+        target.append(func)
+        return func
+
+    return wrap
+--- pkg/target.py
+from pkg.helper import REGISTRY, register
+
+
+@register(REGISTRY)
+def handler():
+    pass
+
+=== gap/decorator_that_raises
+reports SMP319:unproven-decorator-call
+--- pkg/helper.py
+def dec(func):
+    raise RuntimeError("no")
+--- pkg/target.py
+from pkg.helper import dec
+
+
+@dec
+def handler():
+    pass
+
+=== gap/samples_init_subclass_sets_own_class_attrs
+reports SMP319:unproven-subclass-hook
+--- pkg/helper.py
+import re
+
+
+class Compiled:
+    escape_chars = {".": "_"}
+
+    def __init_subclass__(cls):
+        cls._init_cls()
+        super().__init_subclass__()
+
+    @classmethod
+    def _init_cls(cls):
+        cls._translate_re = re.compile(f"[{re.escape(''.join(cls.escape_chars))}]")
+--- pkg/target.py
+from pkg.helper import Compiled
+
+
+class DialectCompiler(Compiled):
+    pass
+
+=== gap/samples_nested_def_annotation_evaluated
+reports SMP319:unproven-decorator-call
+--- pkg/helper.py
+import contextlib
+import functools
+from typing import Generic, TypeVar
+
+R = TypeVar("R")
+
+
+class WrapperCM(contextlib._GeneratorContextManager[R], Generic[R]):
+    pass
+
+
+def wrap_cm(func):
+    @functools.wraps(func)
+    def helper(*args, **kwargs) -> WrapperCM[R]:
+        return WrapperCM(func, args, kwargs)
+
+    return helper
+--- pkg/target.py
+from pkg.helper import wrap_cm
+
+
+@wrap_cm
+def span():
+    yield 1
+
+=== gap/samples_param_default_truth_test
+reports SMP319:unproven-decorator-call
+--- pkg/helper.py
+import functools
+
+
+def method_cache(method, cache_wrapper=None):
+    cache_wrapper = cache_wrapper or functools.lru_cache()
+
+    def wrapper(self, *args):
+        return cache_wrapper(method)(self, *args)
+
+    return wrapper
+--- pkg/target.py
+from pkg.helper import method_cache
+
+
+class FoldedCase(str):
+    @method_cache
+    def lower(self):
+        return super().lower()
+
+=== gap/leak_d_closure_annotation_eager
+reports SMP319:unsafe-decorator-call
+--- pkg/helper.py
+from pkg.other import make
+def deco(function):
+    def wrapper(x: make() = 1):
+        return function()
+    wrapper.__annotations__
+    return wrapper
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+--- pkg/target.py
+from pkg.helper import deco
+@deco
+def f():
+    return 1
+
+=== gap/leak_d_closure_decorator_at_def
+reports SMP319:unsafe-decorator-call
+--- pkg/helper.py
+from pkg.other import register
+def deco(function):
+    @register
+    def wrapper(*args, **kwargs):
+        return function(*args, **kwargs)
+    return wrapper
+--- pkg/other.py
+LOG = []
+def register(function):
+    LOG.append("register")
+    return function
+--- pkg/target.py
+from pkg.helper import deco
+@deco
+def f():
+    return 1
+
+=== gap/noise2_init_subclass_sets_cls
+reports SMP319:unproven-subclass-hook
+--- pkg/base.py
+class Visitable:
+    def __init_subclass__(cls) -> None:
+        if "tag_name" in cls.__dict__:
+            cls.dispatch_name = "visit_" + cls.tag_name
+        super().__init_subclass__()
+--- pkg/target.py
+from pkg.base import Visitable
+
+
+class Column(Visitable):
+    tag_name = "column"
+
+=== culprit/event_classes_registered_by_a_subclass_hook
+reports SMP319:init-subclass; by default SMP319:init-subclass
+--- main.py
+import pkg.engine
+--- pkg/event_base.py
+import collections
+
+_registrars = collections.defaultdict(list)
+
+
+class _HasEventsDispatch:
+    def __init_subclass__(cls, **kwargs):
+        _registrars[cls.__name__].append(cls)
+        super().__init_subclass__(**kwargs)
+--- pkg/engine/__init__.py
+lazy from . import events as events
+--- pkg/engine/events.py
+from pkg.event_base import _HasEventsDispatch
+
+
+class ConnectionEvents(_HasEventsDispatch):
+    pass
+
+
+class DialectEvents(_HasEventsDispatch):
+    pass

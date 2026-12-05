@@ -14,21 +14,24 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::caught::class_argument;
 use super::doctests::doctest_names;
 use super::fixtures::is_pytest_plugins;
+use super::guards::names_import_error;
 use super::loaded::{Globals, lexically_normalized};
 use super::patches::named_attribute_call;
-use super::runtime::{Constants, Runs, catches_import_error};
+use super::runtime::{Constants, Runs, branches, clauses, never_runs};
 use super::{Channel, Channels, ImportSite, ModuleNames, Parts};
 use crate::syntax::{
-    alias_binding, alias_root_binding, attribute_call, last_dotted_segment, last_segment, target_names,
+    alias_binding, alias_root_binding, attribute_call, holds_literals, last_dotted_segment, last_segment, target_names,
 };
 
-// `redundant` marks `name as name`, which the typing spec reads as a re-export.
+// `redundant` marks `name as name`, which the typing spec reads as a re-export; `live` an import that may run on a
+// Python with lazy imports.
 #[derive(Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 pub(crate) struct ImportBinding {
     pub(crate) module: String,
     pub(crate) name: String,
     pub(crate) bound: String,
     pub(crate) redundant: bool,
+    pub(crate) live: bool,
 }
 
 pub(super) fn top_level_bindings(from_imports: &[FromImport]) -> Vec<ImportBinding> {
@@ -42,6 +45,7 @@ pub(super) fn top_level_bindings(from_imports: &[FromImport]) -> Vec<ImportBindi
                 name: alias.name.to_string(),
                 bound: alias_binding(alias).to_owned(),
                 redundant: alias.asname.as_ref().is_some_and(|asname| asname.as_str() == alias.name.as_str()),
+                live: import.live,
             })
         })
         .collect()
@@ -51,6 +55,7 @@ pub(crate) struct FromImport<'a> {
     pub(crate) module: String,
     pub(crate) names: &'a [ast::Alias],
     top_level: bool,
+    live: bool,
 }
 
 pub(super) fn grouped(names: BTreeMap<String, BTreeSet<String>>) -> Vec<ModuleNames> {
@@ -85,9 +90,18 @@ impl<'a> Frame<'a> {
 pub(super) struct FactVisitor<'a> {
     pub(super) module_path: Option<&'a [String]>,
     pub(super) aliases: FxHashMap<&'a str, String>,
+    // The aliases a Python with lazy imports binds: an import a branch only an older Python or a type checker runs
+    // stands only for a name no other import binds.
+    pub(super) live_aliases: FxHashMap<&'a str, String>,
     pub(super) names: Channels<BTreeMap<String, BTreeSet<String>>>,
     pub(super) assigned_attributes: Vec<String>,
     pub(super) module_writes: BTreeMap<String, BTreeSet<String>>,
+    // The writes of `module_writes` that store anything but a literal of builtin values.
+    pub(super) module_rebinds: BTreeMap<String, BTreeSet<String>>,
+    // The variables of other modules whose object an item store or a method fills with anything but literals.
+    pub(super) module_fills: BTreeMap<String, BTreeSet<String>>,
+    // The value the statement being visited assigns, which a store of its targets writes.
+    pub(super) stored: Option<&'a Expr>,
     pub(super) computed_writes: BTreeSet<String>,
     pub(super) base_classes: Vec<String>,
     pub(super) mixins: Vec<String>,
@@ -113,6 +127,8 @@ pub(super) struct FactVisitor<'a> {
     // Only imports that may execute while the module loads belong in the runtime import graph. Skip deferred imports,
     // function bodies, unreachable branches and ImportError fallbacks.
     runtime: Runs,
+    // When the statement runs, as far as its branches tell: unlike `runtime`, an ImportError fallback may run too.
+    lazy: Runs,
     pub(super) specs: FxHashMap<&'a str, Option<String>>,
     pub(super) unknown_modules: FxHashSet<String>,
     pub(super) globals: FxHashMap<&'a str, Globals>,
@@ -148,9 +164,13 @@ impl<'a> FactVisitor<'a> {
         Self {
             module_path,
             aliases: FxHashMap::default(),
+            live_aliases: FxHashMap::default(),
             names: Channels::default(),
             assigned_attributes: Vec::new(),
             module_writes: BTreeMap::new(),
+            module_rebinds: BTreeMap::new(),
+            module_fills: BTreeMap::new(),
+            stored: None,
             computed_writes: BTreeSet::new(),
             base_classes: Vec::new(),
             mixins: Vec::new(),
@@ -172,6 +192,7 @@ impl<'a> FactVisitor<'a> {
             doctest_names: BTreeSet::new(),
             handler_depth: 0,
             runtime: Runs::Always,
+            lazy: Runs::Always,
             constants,
             specs: FxHashMap::default(),
             unknown_modules: FxHashSet::default(),
@@ -200,6 +221,11 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
         for name in bound_names(stmt) {
             self.loop_modules.remove(name);
         }
+        self.stored = match stmt {
+            Stmt::Assign(ast::StmtAssign { value, .. })
+            | Stmt::AnnAssign(ast::StmtAnnAssign { value: Some(value), .. }) => Some(value),
+            _ => None,
+        };
         if let Stmt::Assign(ast::StmtAssign { targets, value, .. }) = stmt {
             self.bind_loaded_module(targets, value);
             self.bind_globals(targets, value);
@@ -208,7 +234,7 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
         }
         self.bind_class_tuple(stmt);
         let top_level = self.top_level;
-        let runtime = self.runtime;
+        let (runtime, lazy) = (self.runtime, self.lazy);
         self.top_level &= matches!(stmt, Stmt::If(_) | Stmt::Try(_));
         match stmt {
             Stmt::FunctionDef(function) => {
@@ -236,14 +262,14 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
                             self.module_aliases.push((asname.as_str().to_owned(), full.to_owned()));
                         }
                         self.record_nested(top_level, asname.as_str(), full);
-                        self.aliases.insert(asname.as_str(), full.to_owned());
+                        self.alias(asname.as_str(), full.to_owned());
                     } else {
                         let root = alias_root_binding(alias);
                         if top_level {
                             self.plain_modules.push(root.to_owned());
                         }
                         self.record_nested(top_level, root, full);
-                        self.aliases.insert(root, root.to_owned());
+                        self.alias(root, root.to_owned());
                     }
                 }
             }
@@ -263,25 +289,12 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
                 self.record_bases(class);
                 self.walk_body(stmt, Body::Class);
             }
-            Stmt::If(ast::StmtIf { test, body, elif_else_clauses, .. }) => {
-                let clauses = std::iter::once((Some(&**test), body))
-                    .chain(elif_else_clauses.iter().map(|clause| (clause.test.as_ref(), &clause.body)));
-                let mut reached = runtime;
-                for (test, body) in clauses {
-                    let (holds, fails) = test.map_or((Runs::Always, Runs::Never), |test| {
-                        self.visit_expr(test);
-                        self.branches(test)
-                    });
-                    self.runtime = reached.and(holds);
-                    self.visit_body(body);
-                    reached = reached.and(fails);
-                }
-            }
+            Stmt::If(stmt_if) => self.visit_if(stmt_if, runtime),
             Stmt::Try(ast::StmtTry { body, handlers, orelse, finalbody, .. }) => {
                 self.visit_body(body);
                 for handler in handlers {
                     let ast::ExceptHandler::ExceptHandler(ast::ExceptHandlerExceptHandler { type_, .. }) = handler;
-                    if type_.as_deref().is_some_and(catches_import_error) {
+                    if type_.as_deref().is_some_and(names_import_error) {
                         self.runtime = Runs::Never;
                     }
                     self.visit_except_handler(handler);
@@ -293,7 +306,7 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
             Stmt::For(ast::StmtFor { target, iter, .. }) => self.visit_for(stmt, target, iter),
             _ => visitor::walk_stmt(self, stmt),
         }
-        self.runtime = runtime;
+        (self.runtime, self.lazy) = (runtime, lazy);
         self.top_level = top_level;
     }
 
@@ -318,12 +331,15 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
         }
         self.catch_suppressed(expr);
         self.record_value_load(expr);
+        self.record_filling(expr);
         match expr {
             Expr::Attribute(ast::ExprAttribute { value, attr, ctx: ExprContext::Store | ExprContext::Del, .. }) => {
                 self.assigned_attributes.push(attr.as_str().to_owned());
                 // Changing a module attribute can break a fix that localizes or renames it. A typing.cast around the
                 // module leaves the object unchanged.
                 if let Some(module) = self.qualified(uncast(value)) {
+                    let rebinds = !self.stored.is_some_and(holds_literals);
+                    self.write_module(module.clone(), vec![attr.as_str().to_owned()], rebinds);
                     self.record_references(module, [attr.as_str().to_owned()]);
                 }
             }
@@ -387,9 +403,7 @@ impl<'a> Visitor<'a> for FactVisitor<'a> {
                         self.record_references(module.clone(), names.iter().cloned());
                     }
                 }
-                for (module, names) in Self::module_writes(func, arguments, named) {
-                    self.module_writes.entry(module).or_default().extend(names);
-                }
+                self.record_module_writes(func, arguments, named);
                 if self.parts.has(Parts::COMPUTED_WRITES) {
                     self.computed_write(func, arguments);
                 }
@@ -544,10 +558,18 @@ impl<'a> FactVisitor<'a> {
                 self.names[Channel::Import].entry(resolved.clone()).or_default().insert(alias.name.to_string());
                 let path = format!("{resolved}.{}", alias.name);
                 self.record_nested(top_level, alias_binding(alias), &path);
-                self.aliases.insert(alias_binding(alias), path);
+                self.alias(alias_binding(alias), path);
             }
-            self.from_statements.push(FromImport { module: resolved, names, top_level });
+            let live = !never_runs(self.lazy);
+            self.from_statements.push(FromImport { module: resolved, names, top_level, live });
         }
+    }
+
+    fn alias(&mut self, bound: &'a str, path: String) {
+        if !never_runs(self.lazy) || !self.live_aliases.contains_key(bound) {
+            self.live_aliases.insert(bound, path.clone());
+        }
+        self.aliases.insert(bound, path);
     }
 
     fn record_nested(&mut self, top_level: bool, bound: &str, module: &str) {
@@ -587,8 +609,12 @@ impl<'a> FactVisitor<'a> {
         let Some((module, name)) = self.class_path(value) else {
             return;
         };
+        // A name keeps the alias its first binding gave, as an import: a branch rebinding it to a class, as a version
+        // check does, is one more binding of the name, which the module's bindings tell.
         if name.starts_with(|first: char| first.is_ascii_uppercase()) {
-            self.aliases.insert(target.id.as_str(), format!("{module}.{name}"));
+            let path = format!("{module}.{name}");
+            self.live_aliases.entry(target.id.as_str()).or_insert_with(|| path.clone());
+            self.aliases.entry(target.id.as_str()).or_insert(path);
         }
     }
 
@@ -596,6 +622,20 @@ impl<'a> FactVisitor<'a> {
         let rows = self.string_rows(value);
         for name in targets.iter().filter_map(Expr::as_name_expr) {
             self.string_rows.bind(name.id.as_str(), rows.as_ref());
+        }
+    }
+
+    // Each branch runs when the tests before it fail and its own holds.
+    fn visit_if(&mut self, statement: &'a ast::StmtIf, runtime: Runs) {
+        let (mut reached, mut lazy) = (runtime, self.lazy);
+        for (test, body) in clauses(statement) {
+            let (holds, fails) = test.map_or((Runs::Always, Runs::Never), |test| {
+                self.visit_expr(test);
+                branches(test, &self.constants)
+            });
+            (self.runtime, self.lazy) = (reached.and(holds), lazy.and(holds));
+            self.visit_body(body);
+            (reached, lazy) = (reached.and(fails), lazy.and(fails));
         }
     }
 
@@ -695,15 +735,20 @@ impl FactVisitor<'_> {
     }
 
     pub(super) fn class_path(&self, expr: &Expr) -> Option<(String, String)> {
-        let name = UnqualifiedName::from_expr(expr)?;
-        let segments = name.segments();
-        match qualified(segments, &self.aliases) {
-            Some(path) => path.rsplit_once('.').map(|(module, name)| (module.to_owned(), name.to_owned())),
-            None => match segments {
-                [name] => Some((self.own_module.clone(), (*name).to_owned())),
-                _ => None,
-            },
-        }
+        class_path(expr, &self.aliases, &self.own_module)
+    }
+}
+
+// The module and name of the class an expression names, where a bare name is the own module's.
+pub(super) fn class_path(expr: &Expr, aliases: &FxHashMap<&str, String>, own_module: &str) -> Option<(String, String)> {
+    let name = UnqualifiedName::from_expr(expr)?;
+    let segments = name.segments();
+    match qualified(segments, aliases) {
+        Some(path) => path.rsplit_once('.').map(|(module, name)| (module.to_owned(), name.to_owned())),
+        None => match segments {
+            [name] => Some((own_module.to_owned(), (*name).to_owned())),
+            _ => None,
+        },
     }
 }
 

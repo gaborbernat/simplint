@@ -3084,6 +3084,7 @@ dependencies = [
  "tikv-jemallocator",
  "toml 1.2.2+spec-1.1.0",
  "ty_module_resolver",
+ "ty_site_packages",
  "unicode-normalization",
  "url",
  "walkdir",

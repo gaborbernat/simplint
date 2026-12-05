@@ -7,6 +7,7 @@ mod discover;
 mod files;
 mod overlay;
 mod rounds;
+mod rounds_reach;
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Seek, Write};
@@ -33,6 +34,7 @@ use rustc_hash::FxHashMap;
 
 use crate::fix::{Fixer, FixerResult, Withdrawn, add_fixes};
 use crate::lint::Linter;
+use crate::project::environment::Environments;
 use crate::settings::SettingsResolver;
 
 pub(crate) use cache::{DisplayKey, FullDisplay};
@@ -50,6 +52,7 @@ pub(crate) struct Resolved {
     pub(crate) cache_dir: Option<PathBuf>,
     // Read once, as the run starts, so paths shown relative to it stay the same through the run.
     pub(crate) cwd: PathBuf,
+    pub(crate) environments: Environments,
 }
 
 impl Resolved {

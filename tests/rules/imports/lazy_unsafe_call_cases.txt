@@ -1,0 +1,1087 @@
+=== noise/alias_of_an_outside_registration
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/helper.py
+import atexit
+
+REGISTER = atexit.register
+
+
+def install():
+    REGISTER(print)
+--- pkg/target.py
+from pkg.helper import install
+
+install()
+=== noise/closure_stored_into_a_module_dict
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/hooks.py
+HOOKS = {}
+LOG = []
+
+
+def install():
+    def hook():
+        LOG.append(1)
+
+    HOOKS["log"] = hook
+--- pkg/target.py
+from pkg.hooks import install
+
+install()
+=== noise/changing_call_in_an_elif_test
+reports SMP319:unknown-object,SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/helper.py
+SEEN = []
+
+
+def register(name):
+    SEEN.append(name)
+    return name
+--- pkg/target.py
+import sys
+
+from pkg.helper import register
+
+if sys.argv:
+    MODE = "cli"
+elif register("library"):
+    MODE = "library"
+=== noise/hook_factory_in_a_load_cycle_changing_state
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/__init__.py
+--- pkg/_migration.py
+SERVED = []
+
+
+def getattr_migration(module):
+    from .errors import MigrationError
+
+    SERVED.append(module)
+
+    def wrapper(name):
+        raise MigrationError(name)
+
+    return wrapper
+--- pkg/errors.py
+from ._migration import getattr_migration
+
+
+class MigrationError(ImportError):
+    pass
+
+
+__getattr__ = getattr_migration(__name__)
+--- pkg/target.py
+from pkg.errors import MigrationError
+=== s3/base
+reports SMP319:unsafe-function-call
+--- pkg/reg.py
+HANDLERS = []
+
+
+def install():
+    HANDLERS.append(1)
+--- pkg/target.py
+from pkg.reg import install
+
+install()
+=== s3/partial
+reports SMP319:unsafe-function-call
+--- pkg/reg.py
+HANDLERS = []
+
+
+def add(item):
+    HANDLERS.append(item)
+--- pkg/target.py
+from functools import partial as p
+
+from pkg.reg import add
+
+add_one = p(add, 1)
+add_one()
+=== s4/own_function_calls_other
+reports SMP319:unsafe-function-call
+--- pkg/main.py
+lazy import pkg.sub0.mod
+--- pkg/reg.py
+STATE = []
+
+
+def register(x):
+    STATE.append(x)
+    return x
+
+
+def quiet(x):
+    return x
+--- pkg/sub0/__init__.py
+--- pkg/sub0/mod.py
+from pkg.reg import register
+
+
+def helper(x):
+    return register(x)
+
+
+VALUE = helper(0)
+=== s4/own_function_calls_other_control
+reports SMP319:unsafe-function-call
+--- pkg/main.py
+lazy import pkg.sub0.mod
+--- pkg/reg.py
+STATE = []
+
+
+def register(x):
+    STATE.append(x)
+    return x
+
+
+def quiet(x):
+    return x
+--- pkg/sub0/__init__.py
+--- pkg/sub0/mod.py
+from pkg.reg import register
+
+VALUE = register(0)
+=== s5/abstractmethod_global
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import abc
+from pkg.other import g
+def f():
+    abc.abstractmethod(g)
+--- pkg/other.py
+def g():
+    pass
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/augassign_alias
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f(x):
+    items = REG
+    items += [x]
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/b_closure_escape
+reports SMP319:unsafe-method-call
+--- pkg/helper.py
+from pkg.other import REG
+def f():
+    def add(x):
+        REG.append(x)
+    return add
+--- pkg/other.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f()(1)
+=== s5/b_conditional_variant
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import sys
+REG = []
+if sys.platform == "win32":
+    def f():
+        pass
+else:
+    def f():
+        REG.append(1)
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_import_harmful_module_fn: import pkg.side
+=== s5/b_importlib_fn: __import__("pkg.side")
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+def f():
+    $
+--- pkg/side.py
+import os
+os.environ["X"] = "1"
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_passed_module_level_map
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f(x):
+    REG.append(x)
+    return x
+--- pkg/target.py
+from pkg.other import f
+Y = list(map(f, [1, 2]))
+=== s5/b_passed_module_level_sorted
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def key(x):
+    REG.append(x)
+    return x
+--- pkg/target.py
+from pkg.other import key
+Y = sorted([2, 1], key=key)
+=== s5/b_property_call_form
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def _get(self):
+        REG.append(1)
+        return 1
+    x = property(_get)
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+Y = INST.x
+=== s5/b_starred_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import g
+def f(*args, **kw):
+    g(*args, **kw)
+--- pkg/other.py
+REG = []
+def g(*a):
+    REG.append(a)
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s5/ctl_mutates
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f(x):
+    REG.append(x)
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/m_class_body_call
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class C:
+    X = f()
+=== s5/m_comprehension
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f(x):
+    REG.append(x)
+--- pkg/target.py
+from pkg.other import f
+[f(i) for i in range(2)]
+=== s5/m_default_arg
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+def g(x=f()):
+    pass
+=== s5/m_getattr_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+import pkg.helper
+getattr(pkg.helper, "f")()
+=== s5/m_ifexp
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+X = f() if True else None
+=== s5/m_import_module_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+import importlib
+importlib.import_module("pkg.helper").f()
+=== s5/m_instance_method_ctl
+reports SMP319:unsafe-method-call
+--- pkg/reg.py
+REG = []
+class R:
+    def add(self, x):
+        REG.append(x)
+--- pkg/target.py
+from pkg.reg import R
+r = R()
+r.add(1)
+=== s5/m_namespace
+reports SMP319:unsafe-function-call
+--- pkg/ns/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.ns.helper import f
+f()
+=== s5/m_own_add
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class N:
+    def __add__(self, o):
+        f()
+        return 1
+X = N() + 1
+=== s5/m_own_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class It:
+    def __iter__(self):
+        f()
+        return iter(())
+for _ in It():
+    pass
+=== s5/m_own_set_name
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class D:
+    def __set_name__(self, owner, name):
+        f()
+class C:
+    x = D()
+=== s5/m_own_with
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class Ctx:
+    def __enter__(self):
+        f()
+    def __exit__(self, *a):
+        pass
+with Ctx():
+    pass
+=== s5/m_own_wrapper_call
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+def g():
+    return f()
+_g = g
+_g()
+=== s5/m_partial
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f(x):
+    REG.append(x)
+--- pkg/target.py
+import functools
+from pkg.other import f
+p = functools.partial(f, 1)
+p()
+=== s5/m_reexport_init
+reports SMP319:unsafe-function-call
+--- pkg/__init__.py
+from pkg.sub.helper import f
+--- pkg/sub/__init__.py
+--- pkg/sub/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg import f
+f()
+=== s5/m_relative: from .helper import f
+=== s5/m_star_import: from pkg.helper import *
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+$
+f()
+=== s5/m_stub_beside
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/helper.pyi
+def f() -> None: ...
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/b_mod_alias_target
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+a = H()
+b = a
+b.setup()
+=== s6/b_mod_comprehension_target: X = [h.setup() for h in [H()]]
+=== s6/b_mod_getattr_dynamic: getattr(H(), "setup")()
+=== s6/b_mod_list_index_target: [H()][0].setup()
+=== s6/b_mod_walrus_target: (h := H()).setup()
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+$
+=== s6/b_mod_ifexp_target: a = H() if True else None
+=== s6/b_mod_unpack_target: a, b = H(), 1
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+$
+a.setup()
+=== s6/b_mod_loop_binding_target
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+for i in [H()]:
+    i.setup()
+=== s6/b_mod_match_capture
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+match H():
+    case h:
+        h.setup()
+=== s6/a_body_iter_sentinel
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import step
+def f():
+    return list(iter(step, None))
+--- pkg/other.py
+LOG = []
+def step():
+    LOG.append(1)
+    return None
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/b_mod_annassign
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST: H = H()
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_from_dot_import
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = H()
+--- pkg/target.py
+from . import other
+other.INST.setup()
+=== s6/b_mod_import_as_instance
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = H()
+--- pkg/target.py
+import pkg.other as o
+o.INST.setup()
+=== s6/b_mod_map_funcs
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def g(x):
+    LOG.append(x)
+--- pkg/target.py
+from pkg.other import g
+R = list(map(g, [1]))
+=== s6/b_mod_module_attr_instance
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = H()
+--- pkg/target.py
+import pkg.other
+pkg.other.INST.setup()
+=== s6/b_mod_reexport_instance
+reports SMP319:unsafe-function-call
+--- pkg/mid.py
+from pkg.other import INST as I
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = H()
+--- pkg/target.py
+from pkg.mid import I
+I.setup()
+=== s6/a_tuple_unpack_fresh
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.reg import REG
+def f(x):
+    a, b = [], REG
+    b.append(x)
+--- pkg/reg.py
+REG = []
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s6/a_body_textwrap_predicate
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import textwrap
+from pkg.other import pred
+def f():
+    return textwrap.indent("a\nb", "  ", pred)
+--- pkg/other.py
+LOG = []
+def pred(line):
+    LOG.append(line)
+    return True
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_module_fraction_ratio
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def as_integer_ratio(self):
+        LOG.append(1)
+        return (1, 2)
+A = C()
+--- pkg/target.py
+import fractions
+from pkg.other import A
+S = fractions.Fraction(A)
+=== s6/a_module_iter_sentinel
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def step():
+    LOG.append(1)
+    return None
+--- pkg/target.py
+from pkg.other import step
+S = list(iter(step, None))
+=== s6/a_module_textwrap_predicate
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def pred(line):
+    LOG.append(line)
+    return True
+--- pkg/target.py
+import textwrap
+from pkg.other import pred
+S = textwrap.indent("a\nb", "  ", pred)
+=== leak/t_argparse_type_default
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def conv(value):
+    LOG.append("conv")
+    return value
+--- pkg/target.py
+import argparse
+from pkg.other import conv
+PARSER = argparse.ArgumentParser(prog="p")
+PARSER.add_argument("--x", type=conv, default="1")
+PARSER.parse_args([])
+=== leak/t_exitstack_callback
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def done():
+    LOG.append("done")
+--- pkg/target.py
+import contextlib
+from pkg.other import done
+with contextlib.ExitStack() as stack:
+    stack.callback(done)
+=== leak/t_html_escape_replace
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class R:
+    def replace(self, a, b):
+        LOG.append("replace")
+        return self
+E = R()
+--- pkg/target.py
+import html
+from pkg.other import E
+html.escape(E, quote=False)
+=== leak/t_methodcaller_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class M:
+    def go(self):
+        LOG.append("go")
+E = M()
+--- pkg/target.py
+import operator
+from pkg.other import E
+operator.methodcaller("go")(E)
+=== leak/t_re_pattern_sub_callable
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def repl(match):
+    LOG.append("repl")
+    return "b"
+--- pkg/target.py
+import re
+from pkg.other import repl
+PATTERN = re.compile("a")
+PATTERN.sub(repl, "a")
+=== leak/tf_html_escape_replace
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import html
+from pkg.other import E
+def run():
+    html.escape(E, quote=False)
+--- pkg/other.py
+LOG = []
+class R:
+    def replace(self, a, b):
+        LOG.append("replace")
+        return self
+E = R()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/p_functools_reduce_callback
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def add(a, b):
+    LOG.append("add")
+    return a + b
+--- pkg/target.py
+import functools
+from pkg.other import add
+X = functools.reduce(add, [1, 2])
+=== leak/p_itertools_starmap_callback
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def add(a, b):
+    LOG.append("add")
+    return a + b
+--- pkg/target.py
+import itertools
+from pkg.other import add
+X = list(itertools.starmap(add, [(1, 2)]))
+=== gap/reach_lazy_name_read
+reports SMP319:unsafe-function-call
+--- pkg/effectful.py
+from pkg import other
+other.f()
+X = 1
+--- pkg/other.py
+LOG = []
+
+
+def f(*args, **kwargs):
+    LOG.append(1)
+    return 1
+--- pkg/target.py
+lazy from pkg.effectful import X
+Y = X + 1
+
+=== gap/list_changed_by_its_module
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REGISTRY = []
+
+
+def add(target):
+    target.append(1)
+--- pkg/target.py
+from pkg.helper import REGISTRY, add
+
+add(REGISTRY)
+
+=== gap/list_imported_changed_locally
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+REGISTRY = []
+--- pkg/target.py
+from pkg.helper import REGISTRY
+
+
+def add(target):
+    target.append(1)
+
+
+add(REGISTRY)
+
+=== gap/leak_d_wrapper_in_module_variable
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+def g():
+    return 1
+H = deco(g)
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import H
+HANDLERS = [H]
+HANDLERS[0]()
+
+=== gap/leak_e_enum_mixin_project
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Mixin:
+    def shout(self):
+        LOG.append("shout")
+class Color(Mixin, enum.Enum):
+    RED = "r"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.shout()
+
+=== gap/leak_t_json_loads_hook
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def hook(d):
+    LOG.append("hook")
+    return d
+--- pkg/target.py
+import json
+from pkg.other import hook
+json.loads("{}", object_hook=hook)
+
+=== gap/leak_tf_argparse_type_default
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import argparse
+from pkg.other import conv
+PARSER = argparse.ArgumentParser(prog="p")
+def run():
+    PARSER.add_argument("--x", type=conv, default="1")
+    PARSER.parse_args([])
+--- pkg/other.py
+LOG = []
+def conv(value):
+    LOG.append("conv")
+    return value
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_exitstack_callback
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import contextlib
+from pkg.other import done
+def run():
+    with contextlib.ExitStack() as stack:
+        stack.callback(done)
+--- pkg/other.py
+LOG = []
+def done():
+    LOG.append("done")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_json_loads_hook
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import json
+from pkg.other import hook
+def run():
+    json.loads("{}", object_hook=hook)
+--- pkg/other.py
+LOG = []
+def hook(d):
+    LOG.append("hook")
+    return d
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_re_pattern_sub_callable
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import re
+from pkg.other import repl
+PATTERN = re.compile("a")
+def run():
+    PATTERN.sub(repl, "a")
+--- pkg/other.py
+LOG = []
+def repl(match):
+    LOG.append("repl")
+    return "b"
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_v_dropped_stdlib_fallback_first
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+try:
+    from pkg.other import quote
+except ImportError:
+    from pipes import quote
+--- pkg/other.py
+LOG = []
+def quote(text):
+    LOG.append("quote")
+    return text
+--- pkg/target.py
+from pkg.helper import quote
+quote("a")
+
+=== gap/leak_v_for_block_import
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from json import loads
+for _ in (1,):
+    from pkg.other import loads
+--- pkg/other.py
+LOG = []
+def loads(text):
+    LOG.append("loads")
+    return {}
+--- pkg/target.py
+from pkg.helper import loads
+loads("{}")
+
+=== gap/leak_v_platform_branch_project
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import sys
+if sys.platform != "win32":
+    from pkg.other import join
+else:
+    from os.path import join
+--- pkg/other.py
+LOG = []
+def join(*parts):
+    LOG.append("join")
+    return "/".join(parts)
+--- pkg/target.py
+from pkg.helper import join
+join("a", "b")
+
+=== gap/leak_v_version_branch_project_new
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import sys
+if sys.version_info >= (3, 11):
+    from pkg.other import loads
+else:
+    from json import loads
+--- pkg/other.py
+LOG = []
+def loads(text):
+    LOG.append("loads")
+    return {}
+--- pkg/target.py
+from pkg.helper import loads
+loads("{}")
+
+=== gap/leak_v_with_block_import
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import contextlib
+from json import loads
+with contextlib.suppress(ImportError):
+    from pkg.other import loads
+--- pkg/other.py
+LOG = []
+def loads(text):
+    LOG.append("loads")
+    return {}
+--- pkg/target.py
+from pkg.helper import loads
+loads("{}")
+
+=== gap/leak_y_generator_iterated
+reports SMP319:unsafe-function-call,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+def gen():
+    LOG.append("gen")
+    yield 1
+--- pkg/target.py
+from pkg.other import gen
+for _ in gen():
+    pass
+
+=== gap/leak_y_generator_list
+reports SMP319:unsafe-function-call,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+def gen():
+    LOG.append("gen")
+    yield 1
+--- pkg/target.py
+from pkg.other import gen
+list(gen())
+
+=== gap/leak_y_generator_next: next(G)
+=== gap/holes_k_generator_unpack: (X,) = G
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+def gen():
+    LOG.append("gen")
+    yield 1
+G = gen()
+--- pkg/target.py
+from pkg.other import G
+$
+
+=== gap/leak_z_builds_outside_argparse
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import argparse
+from pkg.other import conv
+def make():
+    return argparse.ArgumentParser(prog="p")
+def run():
+    parser = make()
+    parser.add_argument("--x", type=conv, default="1")
+    return parser.parse_args([])
+--- pkg/other.py
+LOG = []
+def conv(value):
+    LOG.append("conv")
+    return value
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_z_builds_outside_exitstack
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import contextlib
+from pkg.other import done
+def make():
+    return contextlib.ExitStack()
+def run():
+    stack = make()
+    stack.callback(done)
+    stack.close()
+--- pkg/other.py
+LOG = []
+def done():
+    LOG.append("done")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/holes_k_json_dumps_default
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def conv(obj):
+    LOG.append("conv")
+    return 1
+--- pkg/target.py
+import json
+from pkg.other import conv
+json.dumps(object(), default=conv)
+
+=== gap/holes_k_partial_plain
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+def f():
+    LOG.append("f")
+--- pkg/target.py
+import functools
+from pkg.other import f
+functools.partial(f)()
+

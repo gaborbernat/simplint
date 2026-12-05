@@ -1,0 +1,1127 @@
+=== noise/alias_of_an_outside_function_annotated_final
+reports nothing
+--- pkg/helper.py
+import os
+from typing import Final
+
+GETPID: Final = os.getpid
+
+
+def current():
+    return GETPID()
+--- pkg/target.py
+from pkg.helper import GETPID, current
+
+PID = current()
+OWN = GETPID()
+=== noise/helper_filling_the_callers_globals
+reports nothing
+--- pkg/exports.py
+def export(namespace, name):
+    namespace[name] = None
+--- pkg/target.py
+from pkg.exports import export
+
+export(globals(), "connect")
+=== noise/builtin_method_result_held_in_a_local
+reports nothing
+--- pkg/parsing.py
+def compute_max_logs(raw: str) -> int:
+    stripped = raw.strip()
+    return len(stripped)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs("5")
+=== noise/method_result_of_an_unannotated_parameter_held_in_a_local
+reports nothing
+--- pkg/parsing.py
+def compute_max_logs(raw):
+    stripped = raw.strip().lower()
+    return len(stripped)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs("5")
+=== noise/method_result_of_a_literal_held_in_a_local
+reports nothing
+--- pkg/parsing.py
+def compute_max_logs():
+    stripped = " 5 ".strip()
+    return len(stripped)
+--- pkg/target.py
+from pkg.parsing import compute_max_logs
+
+MAX_LOGS = compute_max_logs()
+=== noise/final_string_from_a_project_function
+reports nothing
+--- pkg/native.py
+def native_version():
+    return "1.2"
+--- pkg/target.py
+from typing import Final
+
+from pkg.native import native_version
+
+version: Final[str] = native_version()
+version_tuple: Final[tuple[int | str, ...]] = tuple(
+    int(part) if part.isdigit() else part for part in version.split(".")
+)
+=== noise/except_variable_in_an_elif_test
+reports nothing
+--- pkg/_core.py
+VERSION = "1"
+--- pkg/target.py
+import warnings
+
+try:
+    from pkg import _core as core
+except ImportError as v:
+    if str(v).startswith("Module use"):
+        warnings.warn("built for another python", RuntimeWarning)
+    elif str(v).startswith("The extension"):
+        warnings.warn(str(v), RuntimeWarning)
+=== s5/b_typevar_in_fn
+reports nothing
+--- pkg/helper.py
+import typing
+def f():
+    return typing.TypeVar("T")
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/ctl_harmless
+reports nothing
+--- pkg/helper.py
+def f(x):
+    return len(x)
+--- pkg/target.py
+from pkg.helper import f
+f("a")
+=== s5/e_logger_handler
+reports nothing
+--- pkg/target.py
+import logging
+log = logging.getLogger("x")
+log.addHandler(logging.NullHandler())
+=== s5/e_own_global_write
+reports nothing
+--- pkg/target.py
+import os
+def setup():
+    global os
+    os = None
+setup()
+=== s5/fp_constants
+reports nothing
+--- pkg/other.py
+LIMIT = 10
+NAMES = ("a", "b")
+MAPPING = {"a": 1}
+--- pkg/target.py
+from pkg.other import LIMIT, NAMES, MAPPING
+DOUBLE = LIMIT * 2
+FIRST = NAMES[0]
+HAS = "a" in MAPPING
+COPY = dict(MAPPING)
+VAL = MAPPING["a"]
+GOT = MAPPING.get("a")
+=== s5/fp_logging_re
+reports nothing
+--- pkg/other.py
+PATTERN = r"\d+"
+NAME = "x"
+--- pkg/target.py
+import logging, re
+from pkg.other import PATTERN, NAME
+LOG = logging.getLogger(__name__)
+RX = re.compile(PATTERN)
+FULL = NAME + ".suffix"
+=== s5/fp_sorted_fn
+reports nothing
+--- pkg/other.py
+def ordered(xs):
+    return sorted(xs)
+--- pkg/target.py
+from pkg.other import ordered
+S = ordered([2, 1])
+=== s5/fp_str_format_methods
+reports nothing
+--- pkg/other.py
+def slug(name):
+    return name.lower().replace(" ", "-")
+--- pkg/target.py
+from pkg.other import slug
+S = slug("A B")
+=== s5/fp_str_param_method
+reports nothing
+--- pkg/other.py
+def norm(name):
+    return name.strip()
+--- pkg/target.py
+from pkg.other import norm
+S = norm(" a ")
+=== s6/r1_namespace_keys
+reports nothing
+--- pkg/target.py
+X = 1
+NAMES = [name for name in globals() if not name.startswith("_")]
+=== s6/r1_literal_result_truth
+reports nothing
+--- pkg/other.py
+def enabled():
+    return True
+--- pkg/target.py
+from pkg.other import enabled
+if enabled():
+    pass
+=== fp/co_arith
+reports nothing
+--- pkg/other.py
+KB = 1024
+--- pkg/target.py
+from .other import KB
+
+MB = KB * 1024
+LIMIT = MB * 10 + 1
+=== fp/co_str_methods: ENV_KEY = NAME.upper().replace("-", "_")
+=== fp/iso_str_upper_single: UPPER = NAME.upper()
+=== fp/iso_str_replace_single: MOD = NAME.replace("-", "_")
+reports nothing
+--- pkg/other.py
+NAME = "my-pkg"
+--- pkg/target.py
+from .other import NAME
+
+$
+=== fp/co_percent_format
+reports nothing
+--- pkg/other.py
+HOST = "h"
+PORT = 1
+--- pkg/target.py
+from .other import HOST, PORT
+
+URL = "http://%s:%d" % (HOST, PORT)
+=== fp/co_format_method
+reports nothing
+--- pkg/other.py
+NAME = "n"
+--- pkg/target.py
+from .other import NAME
+
+GREETING = "hello {}".format(NAME)
+=== fp/co_fstring
+reports nothing
+--- pkg/other.py
+NAME = "n"
+VERSION = "1.0"
+--- pkg/target.py
+from .other import NAME, VERSION
+
+USER_AGENT = f"{NAME}/{VERSION}"
+=== fp/co_os_path_join
+reports nothing
+--- pkg/other.py
+BASE = "/srv"
+--- pkg/target.py
+import os
+
+from .other import BASE
+
+DATA = os.path.join(BASE, "data")
+=== fp/co_path_file
+reports nothing
+--- pkg/other.py
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+--- pkg/target.py
+from pathlib import Path
+
+from .other import ROOT
+
+HERE = Path(__file__).parent / "templates"
+STATIC = ROOT / "static"
+=== fp/co_frozenset: NAME_SET = frozenset(NAMES)
+=== fp/iso_str_join: JOINED = "-".join(NAMES)
+=== fp/iso_tuple_index: POS = NAMES.index("a")
+reports nothing
+--- pkg/other.py
+NAMES = ("a", "b")
+--- pkg/target.py
+from .other import NAMES
+
+$
+=== fp/co_tuple_sorted
+reports nothing
+--- pkg/other.py
+NAMES = ("b", "a")
+--- pkg/target.py
+from .other import NAMES
+
+ORDERED = tuple(sorted(NAMES))
+=== fp/co_dict_comp
+reports nothing
+--- pkg/other.py
+CODES = {"ok": 200}
+--- pkg/target.py
+from .other import CODES
+
+BY_CODE = {v: k for k, v in CODES.items()}
+=== fp/co_set_list_comp
+reports nothing
+--- pkg/other.py
+NAMES = ("a", "bb")
+--- pkg/target.py
+from .other import NAMES
+
+UPPER = {n.upper() for n in NAMES}
+LENGTHS = [len(n) for n in NAMES]
+=== fp/co_dict_unpack_merge: ALL = {**BASE, **EXTRA}
+=== fp/co_dict_or: ALL = BASE | EXTRA
+reports nothing
+--- pkg/other.py
+BASE = {"a": 1}
+EXTRA = {"b": 2}
+--- pkg/target.py
+from .other import BASE, EXTRA
+
+$
+=== fp/co_len
+reports nothing
+--- pkg/other.py
+NAMES = ("a",)
+--- pkg/target.py
+from .other import NAMES
+
+COUNT = len(NAMES)
+=== fp/co_max_min_sum
+reports nothing
+--- pkg/other.py
+SIZES = (1, 2, 3)
+--- pkg/target.py
+from .other import SIZES
+
+BIGGEST = max(SIZES)
+SMALLEST = min(SIZES)
+TOTAL = sum(SIZES)
+=== fp/co_slicing
+reports nothing
+--- pkg/other.py
+VERSION_INFO = (1, 2, 3)
+--- pkg/target.py
+from .other import VERSION_INFO
+
+MAJOR_MINOR = VERSION_INFO[:2]
+=== fp/co_in_test
+reports nothing
+--- pkg/other.py
+SUPPORTED = ("linux", "darwin")
+--- pkg/target.py
+import sys
+
+from .other import SUPPORTED
+
+IS_SUPPORTED = sys.platform in SUPPORTED
+=== fp/co_isinstance
+reports nothing
+--- pkg/other.py
+TIMEOUT = 1.5
+--- pkg/target.py
+from .other import TIMEOUT
+
+IS_FLOAT = isinstance(TIMEOUT, float)
+=== fp/co_re_compile
+reports nothing
+--- pkg/other.py
+PATTERN = r"^\w+$"
+--- pkg/target.py
+import re
+
+from .other import PATTERN
+
+RX = re.compile(PATTERN, re.IGNORECASE)
+=== fp/co_logger
+reports nothing
+--- pkg/other.py
+NAME = "n"
+--- pkg/target.py
+import logging
+
+from .other import NAME
+
+logger = logging.getLogger(__name__)
+logger.addHandler(logging.NullHandler())
+=== fp/co_decimal
+reports nothing
+--- pkg/other.py
+RATE = "0.2"
+--- pkg/target.py
+from decimal import Decimal
+
+from .other import RATE
+
+ONE = Decimal("1.0")
+TAX = Decimal(RATE)
+=== fp/co_timedelta
+reports nothing
+--- pkg/other.py
+TIMEOUT = 30
+--- pkg/target.py
+import datetime
+
+from .other import TIMEOUT
+
+DEFAULT_TIMEOUT = datetime.timedelta(seconds=TIMEOUT)
+=== fp/co_namedtuple_fields
+reports nothing
+--- pkg/other.py
+FIELDS = ("a", "b")
+--- pkg/target.py
+import collections
+
+from .other import FIELDS
+
+Row = collections.namedtuple("Row", FIELDS)
+=== fp/co_mappingproxy
+reports nothing
+--- pkg/other.py
+DEFAULTS = {"a": 1}
+--- pkg/target.py
+import types
+
+from .other import DEFAULTS
+
+READONLY = types.MappingProxyType(DEFAULTS)
+=== fp/co_getattr_enum: DEFAULT = getattr(Color, "RED")
+=== fp/iso_enum_member_method_inherited: TEXT = str(Color.RED)
+=== fp/iso_enum_name_lower_at_load: LOWER = Color.RED.name.lower()
+reports nothing
+--- pkg/other.py
+from enum import Enum
+
+
+class Color(Enum):
+    RED = 1
+--- pkg/target.py
+from .other import Color
+
+$
+=== fp/co_sys_version_branch
+reports nothing
+--- pkg/compat_new.py
+def loads(s: str) -> dict:
+    return {}
+--- pkg/compat_old.py
+def loads(s: str) -> dict:
+    return {}
+--- pkg/target.py
+import sys
+
+if sys.version_info >= (3, 11):
+    from .compat_new import loads
+else:
+    from .compat_old import loads
+=== fp/co_sys_platform_branch
+reports nothing
+--- pkg/other.py
+POSIX_SEP = "/"
+WIN_SEP = "\\"
+--- pkg/target.py
+import sys
+
+from .other import POSIX_SEP, WIN_SEP
+
+if sys.platform == "win32":
+    SEP = WIN_SEP
+else:
+    SEP = POSIX_SEP
+=== fp/co_try_import_optional
+reports nothing
+--- pkg/_pure.py
+def fast(x: int) -> int:
+    return x
+--- pkg/target.py
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+try:
+    from ._speedups import fast
+except ImportError:
+    from ._pure import fast
+=== fp/co_own_registry
+reports nothing
+--- pkg/other.py
+class Event:
+    pass
+--- pkg/target.py
+from .other import Event
+
+
+def handle_a(e: Event) -> None:
+    return None
+
+
+def handle_b(e: Event) -> None:
+    return None
+
+
+_HANDLERS = {"a": handle_a, "b": handle_b}
+=== fp/co_all_from_globals
+reports nothing
+--- pkg/other.py
+def helper() -> None:
+    return None
+--- pkg/target.py
+from .other import helper
+
+A = 1
+B = 2
+__all__ = [n for n in list(globals()) if n.isupper()]
+=== fp/co_version_metadata
+reports nothing
+--- pkg/other.py
+--- pkg/target.py
+import importlib.metadata
+
+__version__ = importlib.metadata.version("pkg")
+=== fp/co_version_metadata_try
+reports nothing
+--- pkg/other.py
+--- pkg/target.py
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("pkg")
+except PackageNotFoundError:
+    __version__ = "0.0.0"
+=== fp/co_class_level_const
+reports nothing
+--- pkg/other.py
+KB = 1024
+NAMES = ("a",)
+--- pkg/target.py
+from .other import KB, NAMES
+
+
+class Limits:
+    MB = KB * 1024
+    KINDS = frozenset(NAMES)
+=== fp/co_default_arg_values
+reports nothing
+--- pkg/other.py
+DEFAULT_TIMEOUT = 3.0
+
+
+class Options:
+    def __init__(self) -> None:
+        self.retries = 0
+--- pkg/target.py
+from .other import DEFAULT_TIMEOUT, Options
+
+
+def fetch(url: str, timeout: float = DEFAULT_TIMEOUT, opts: Options = Options()) -> None:
+    return None
+=== fp/co_partial_not_called
+reports nothing
+--- pkg/other.py
+def render(text: str, width: int = 80) -> str:
+    return text
+--- pkg/target.py
+import functools
+
+from .other import render
+
+render_wide = functools.partial(render, width=120)
+=== fp/co_sorted_key_other
+reports nothing
+--- pkg/other.py
+NAMES = ("B", "a")
+
+
+def sort_key(s: str) -> str:
+    return s.lower()
+--- pkg/target.py
+from .other import NAMES, sort_key
+
+ORDERED = sorted(NAMES, key=sort_key)
+=== fp/co_map_other
+reports nothing
+--- pkg/other.py
+NAMES = ("B", "a")
+
+
+def normalize(s: str) -> str:
+    return s.strip().lower()
+--- pkg/target.py
+from .other import NAMES, normalize
+
+NORMALIZED = tuple(map(normalize, NAMES))
+=== fp/co_json_loads
+reports nothing
+--- pkg/other.py
+RAW = '{"a": 1}'
+--- pkg/target.py
+import json
+
+from .other import RAW
+
+DATA = json.loads(RAW)
+=== fp/co_string_template
+reports nothing
+--- pkg/other.py
+TPL = "hi $name"
+--- pkg/target.py
+import string
+
+from .other import TPL
+
+MSG = string.Template(TPL).substitute(name="x")
+=== fp/co_module_attr_chain
+reports nothing
+--- pkg/other.py
+A = 1
+B = 2
+--- pkg/target.py
+from . import other
+
+TOTAL = other.A + other.B
+=== fp/co_dict_get_const
+reports nothing
+--- pkg/other.py
+MAP = {"k": 1}
+--- pkg/target.py
+from .other import MAP
+
+VALUE = MAP.get("k", 0)
+=== fp/iso_str_split
+reports nothing
+--- pkg/other.py
+DOTTED = "a.b"
+--- pkg/target.py
+from .other import DOTTED
+
+PARTS = DOTTED.split(".")
+=== fp/iso_module_attr_str_method
+reports nothing
+--- pkg/other.py
+NAME = "X"
+--- pkg/target.py
+from . import other
+
+LOWER = other.NAME.lower()
+=== fp/iso_own_str_chain
+reports nothing
+--- pkg/other.py
+X = 1
+--- pkg/target.py
+from .other import X
+
+NAME = "a-b"
+ENV = NAME.upper().replace("-", "_")
+=== fp/iso_dict_keys_method
+reports nothing
+--- pkg/other.py
+MAP = {"a": 1}
+--- pkg/target.py
+from .other import MAP
+
+KEYS = sorted(MAP.keys())
+=== fp/iso_namedtuple_asdict: AS_DICT = Point(0, 0)._asdict()
+=== fp/iso_namedtuple_make: P = Point._make((1, 2))
+reports nothing
+--- pkg/other.py
+from typing import NamedTuple
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+--- pkg/target.py
+from .other import Point
+
+$
+=== fp/iso_namedtuple_field_read
+reports nothing
+--- pkg/other.py
+from typing import NamedTuple
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+--- pkg/target.py
+from .other import Point
+
+P = Point(1, 2)
+X = P.x
+=== fp/iso_collections_namedtuple_replace
+reports nothing
+--- pkg/other.py
+import collections
+
+Point = collections.namedtuple("Point", "x y")
+--- pkg/target.py
+from .other import Point
+
+P = Point(0, 0)._replace(x=1)
+=== fp/iso_strenum_value_upper: UPPER = Mode.FAST.value.upper()
+=== fp/iso_strenum_str: TEXT = str(Mode.FAST)
+=== fp/iso_strenum_concat_only: KEY = Mode.FAST + "_x"
+reports nothing
+--- pkg/other.py
+from enum import StrEnum
+
+
+class Mode(StrEnum):
+    FAST = "fast"
+--- pkg/target.py
+from .other import Mode
+
+$
+=== fp/iso_intenum_bit_length
+reports nothing
+--- pkg/other.py
+from enum import IntEnum
+
+
+class Prio(IntEnum):
+    HIGH = 2
+--- pkg/target.py
+from .other import Prio
+
+BITS = Prio.HIGH.bit_length()
+=== fp/iso_list_append_no_loop
+reports nothing
+--- pkg/other.py
+def build() -> list[int]:
+    out = []
+    out.append(1)
+    return out
+--- pkg/target.py
+from .other import build
+
+X = build()
+=== fp/iso_list_append_loop_var
+reports nothing
+--- pkg/other.py
+def build(n: int) -> list[int]:
+    out = []
+    for i in range(n):
+        out.append(i)
+    return out
+--- pkg/target.py
+from .other import build
+
+X = build(3)
+=== fp/iso_loop_var_mul
+reports nothing
+--- pkg/other.py
+def build(n: int) -> list[int]:
+    return [i * i for i in range(n)]
+--- pkg/target.py
+from .other import build
+
+X = build(3)
+=== fp/iso_param_mul
+reports nothing
+--- pkg/other.py
+def sq(n: int) -> int:
+    return n * n
+--- pkg/target.py
+from .other import sq
+
+X = sq(3)
+=== fp/iso_object_setattr_literal
+reports nothing
+--- pkg/other.py
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Key:
+    a: int = field(init=False, default=0)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "a", 1)
+--- pkg/target.py
+from .other import Key
+
+K = Key()
+=== fp/iso_init_tuple_of_self_attrs
+reports nothing
+--- pkg/other.py
+class Key:
+    def __init__(self, a: int, b: int) -> None:
+        self.a = a
+        self.b = b
+        self.pair = (self.a, self.b)
+--- pkg/target.py
+from .other import Key
+
+K = Key(1, 2)
+=== fp/iso_str_call_result_method
+reports nothing
+--- pkg/other.py
+def fmt(x: int) -> str:
+    return str(x).rjust(4)
+--- pkg/target.py
+from .other import fmt
+
+X = fmt(1)
+=== fp/iso_own_func_result_method
+reports nothing
+--- pkg/other.py
+def _strip(s: str) -> str:
+    return s.strip()
+
+
+def cap(s: str) -> str:
+    return _strip(s).capitalize()
+--- pkg/target.py
+from .other import cap
+
+X = cap(" a ")
+=== fp/iso_literal_plus_call
+reports nothing
+--- pkg/other.py
+def _id(s: str) -> str:
+    return s
+
+
+def title(s: str) -> str:
+    return "# " + _id(s)
+--- pkg/target.py
+from .other import title
+
+X = title("a")
+=== fp/iso_wrapper_not_calling_func
+reports nothing
+--- pkg/other.py
+def noop(func):
+    def wrapper(*args, **kwargs):
+        return None
+
+    return wrapper
+--- pkg/target.py
+from .other import noop
+
+
+@noop
+def f() -> None:
+    return None
+=== fp/iso_wraps_returns_func
+reports nothing
+--- pkg/other.py
+import functools
+
+
+def keep(func):
+    return functools.wraps(func)(func)
+--- pkg/target.py
+from .other import keep
+
+
+@keep
+def f() -> None:
+    return None
+=== fp/iso_class_const_method
+reports nothing
+--- pkg/other.py
+class Config:
+    PREFIX = "APP_"
+--- pkg/target.py
+from .other import Config
+
+PREFIX = Config.PREFIX.lower()
+=== fp/iso_str_format_imported
+reports nothing
+--- pkg/other.py
+TEMPLATE = "hi {name}"
+--- pkg/target.py
+from .other import TEMPLATE
+
+MSG = TEMPLATE.format(name="x")
+=== fp/iso_str_join_imported_sep
+reports nothing
+--- pkg/other.py
+SEP = ", "
+--- pkg/target.py
+from .other import SEP
+
+JOINED = SEP.join(("a", "b"))
+=== fp/iso_str_title
+reports nothing
+--- pkg/other.py
+NAME = "x y"
+--- pkg/target.py
+from .other import NAME
+
+TITLE = NAME.title()
+=== fp/iso_str_encode
+reports nothing
+--- pkg/other.py
+MAGIC = "PK"
+--- pkg/target.py
+from .other import MAGIC
+
+MAGIC_BYTES = MAGIC.encode()
+=== fp/iso_dict_copy_update
+reports nothing
+--- pkg/other.py
+BASE = {"a": 1}
+EXTRA = {"b": 2}
+--- pkg/target.py
+from .other import BASE, EXTRA
+
+MERGED = BASE.copy()
+MERGED.update(EXTRA)
+=== fp/iso_setattr_builtin_self
+reports nothing
+--- pkg/other.py
+class Key:
+    def __init__(self) -> None:
+        setattr(self, "a", 1)
+--- pkg/target.py
+from .other import Key
+
+K = Key()
+=== fp/iso_class_const_tuple_index
+reports nothing
+--- pkg/other.py
+class Config:
+    NAMES = ("a", "b")
+--- pkg/target.py
+from .other import Config
+
+POS = Config.NAMES.index("a")
+=== gap/ima_walrus_not_store
+reports nothing
+--- pkg/target.py
+import json
+VALUE = (x := json.dumps)
+
+=== gap/import_hook_set_only_in_functions
+reports nothing
+--- pkg/target.py
+import builtins
+
+
+def uninstall():
+    del builtins.__import__
+
+
+def install(hook):
+    setattr(builtins, "__import__", hook)
+
+=== gap/kinds_builtins_import_override_n1
+reports nothing
+--- pkg/target.py
+import builtins
+
+alias = builtins
+
+
+def install(hook):
+    alias.__import__ = hook
+
+=== gap/chroot_imported_called_only_in_a_function
+reports nothing
+--- pkg/target.py
+from os import chroot
+
+
+def enter(root):
+    chroot(root)
+
+=== gap/chroot_alias_called_only_in_a_function
+reports nothing
+--- pkg/target.py
+import os
+
+enter = os.chroot
+
+
+def build(root):
+    enter(root)
+
+=== gap/kinds_chroot_call_n1
+reports nothing
+--- pkg/target.py
+def chroot(root):
+    return root
+
+
+def build(root):
+    chroot(root)
+
+=== gap/finalizer_class_local_to_a_function
+reports nothing
+--- pkg/target.py
+def make():
+    class Handle:
+        def __del__(self):
+            self.closed = True
+
+    return Handle()
+
+=== gap/unbound_list_method_on_an_own_list
+reports nothing
+--- pkg/target.py
+ITEMS = []
+list.append(ITEMS, 1)
+
+=== gap/subclasses_walk_of_a_parameter
+reports nothing
+--- pkg/target.py
+def walk(cls):
+    return set(cls.__subclasses__())
+
+=== gap/call_with_many_arguments: VALUES = collect(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64)
+=== gap/kinds_too_many_args_n1: VALUES = collect(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63)
+reports nothing
+--- pkg/target.py
+def collect(*args):
+    return args
+
+
+$
+
+=== gap/raise_under_a_platform_check
+reports nothing
+--- pkg/target.py
+import sys
+
+if sys.platform == "win32":
+    raise ImportError("unsupported platform")
+
+=== gap/kinds_unhandled_exception_n2
+reports SMP318:unhandled-exception
+--- pkg/target.py
+try:
+    raise
+except TypeError:
+    pass
+
+
+def later():
+    raise ValueError("later")
+
+=== gap/own_function_alias_called
+reports nothing
+--- pkg/target.py
+def f(x):
+    return x
+
+
+g = f
+TEN = g(10)
+
+=== gap/kinds_unknown_function_call_n1
+reports nothing
+--- pkg/target.py
+N = len([1, 2])
+ITEMS = [].copy()
+
+=== gap/method_of_a_dict_another_module_returns
+reports nothing
+--- pkg/helper.py
+def make():
+    return {1: 2}
+--- pkg/target.py
+from pkg.helper import make
+
+table = make()
+table.setdefault(1, 9)
+
+=== gap/name_bound_only_under_false
+reports nothing
+--- pkg/target.py
+if False:
+    import json
+
+json.dumps
+
+=== gap/kinds_unknown_object_n1
+reports nothing
+--- pkg/target.py
+import json
+
+DUMPS = json.dumps
+
+=== gap/os_fchdir_at_load
+reports nothing
+--- pkg/target.py
+import os
+
+os.fchdir(3)
+
+=== gap/samples_namespace_dir_shadows_stdlib
+reports nothing
+--- pkg/target.py
+from functools import lru_cache
+
+parse = lru_cache()(int)
+
+=== gap/leak_y_chain_path_parent
+reports nothing
+--- pkg/other.py
+import pathlib
+LOG = []
+ROOT = pathlib.Path("/a/b").resolve().parent
+--- pkg/target.py
+from pkg.other import ROOT
+ROOT.joinpath("c")
+
+=== gap/leak_z_type_stmt_alias_get
+reports nothing
+--- pkg/helper.py
+type Alias = int
+def run():
+    return Alias.__value__
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== gap/noise2_builtin_from_operator
+reports nothing
+--- pkg/chars.py
+CONTROL_CHARS = frozenset(chr(c) for c in range(0x20)) | {chr(0x7F)}
+--- pkg/target.py
+from pkg.chars import CONTROL_CHARS
+
+ESCAPED = CONTROL_CHARS | {'"', "\\"}
+
+=== gap/noise2_builtin_method_result_local
+reports nothing
+--- pkg/parsing.py
+def compute_limit(raw: str | None) -> tuple[int, bool]:
+    if raw is None or not (stripped := raw.strip()):
+        return 10, False
+    try:
+        logs = int(stripped)
+    except ValueError:
+        return 10, True
+    return (logs, False) if logs >= 0 else (10, True)
+--- pkg/target.py
+import os
+
+from pkg.parsing import compute_limit
+
+LIMIT, LIMIT_BAD = compute_limit(os.environ.get("APP_LIMIT"))
+
+=== gap/noise2_kwargs_mutation
+reports nothing
+--- pkg/lexer.py
+def using(other, **kwargs):
+    stack = ("root", kwargs.pop("state")) if "state" in kwargs else ("root",)
+    return other, stack, kwargs
+--- pkg/target.py
+from pkg.lexer import using
+
+RULE = using("css", state="style")
+

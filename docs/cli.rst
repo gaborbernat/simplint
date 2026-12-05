@@ -50,6 +50,12 @@ Common ``simplint check`` options are listed below.
       - Takes a configuration file or a ``KEY = VALUE`` override. A ``[tool.simplint]`` key, such as
         ``--config "select = ['SMP1']"``, overrides simplint's settings, and any other key Ruff's, such as
         ``--config "target-version = 'py312'"``.
+    * - ``--python``
+      - Names the environment, or the interpreter inside it, whose installed packages
+        :doc:`up-type-checking-lazy-import </rules/SMP306>`, :doc:`missing-lazy-module </rules/SMP314>` and
+        :doc:`side-effect-lazy-import </rules/SMP318>` read, relative to the working directory. It takes precedence
+        over the :ref:`imports.python <python>` setting and ty's ``environment.python``; without any of them, simplint
+        looks where ty does, in the order that setting lists.
     * - ``--exit-zero``, ``--exit-non-zero-on-fix``, ``--ignore-noqa``, ``--isolated``, ``--color``,
         ``--target-version``, ``--exclude``, ``--extend-exclude``, ``--no-cache``, ``--cache-dir``
       - Behave as in Ruff.

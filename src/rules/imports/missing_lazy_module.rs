@@ -9,6 +9,7 @@ use super::lazy_modules::{
     Declaration, Imported, Item, Layout, LazyList, Module, declaration, enclosing_packages, imported_modules,
     list_position, module_imports, sort_key,
 };
+use super::stays_eager::stays_eager;
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
 use crate::semantic::{Evaluation, Reference, future_import};
@@ -42,9 +43,9 @@ pub fn missing_lazy_module(checker: &Checker) {
     let load_time = load_time_names(checker);
     let semantic = checker.semantic();
     let imports = module_imports(checker.body());
-    let deferred: Vec<(bool, bool, Imported, Module)> = imports
-        .iter()
-        .filter(|import| import.governed && !import.dead && !is_lazy(import.stmt))
+    let governed = imports.iter().filter(|import| import.governed && !import.dead && !is_lazy(import.stmt));
+    let deferred: Vec<(bool, bool, Imported, Module)> = governed
+        .clone()
         .flat_map(|import| {
             // An import above the list has loaded before the list exists, so listing its module defers nothing.
             let deferrable = list.is_none_or(|list| import.stmt.start() > list.stmt.start());
@@ -70,11 +71,16 @@ pub fn missing_lazy_module(checker: &Checker) {
         *waits.entry(key).or_insert(true) &= waits_for_use;
     }
     let mut missing: Vec<Missing> = Vec::new();
+    // Several imports of a module share its key, and whether one of them must stay eager costs a walk of every import.
+    let mut eager: FxHashMap<&Module, bool> = FxHashMap::default();
     for (_, _, imported, key) in deferred.iter().filter(|(top, _, imported, key)| *top && !holds_file(imported, key)) {
         if waits[key]
             && !listed.contains(key)
             && !key.is_loaded_at_startup()
             && missing.iter().all(|seen| seen.key != *key)
+            && !*eager
+                .entry(key)
+                .or_insert_with(|| governed.clone().any(|import| stays_eager(checker, import.stmt, Some(key))))
         {
             missing.push(Missing { range: imported.range, module: imported.module.clone(), key: key.clone() });
         }

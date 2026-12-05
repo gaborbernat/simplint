@@ -1,0 +1,3 @@
+lazy import uncertain_lazy_import_pkg.handlers
+lazy import uncertain_lazy_import_pkg.plugins
+lazy from uncertain_lazy_import_pkg import quiet

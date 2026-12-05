@@ -237,6 +237,3 @@ else:
 
 - [Ruff issue #29175](https://github.com/astral-sh/ruff/issues/29175) requests adding `__lazy_modules__` for files
   targeting Python before 3.15.
-- [Lifeguard](https://github.com/meta/Lifeguard) analyzes which modules can load lazily and reports constraints for a
-  [`sys.set_lazy_imports_filter()`](https://docs.python.org/3.15/library/sys.html#sys.set_lazy_imports_filter) callback.
-  This rule converts lazy imports the module already declares.

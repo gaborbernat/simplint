@@ -3,9 +3,10 @@ use std::path::{Component, Path, PathBuf};
 
 use itertools::Itertools;
 use ruff_python_ast::PythonVersion;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
 
+use crate::project::environment::Environment;
 use crate::settings::environment::installed_modules;
 use crate::syntax::top_level;
 
@@ -45,9 +46,13 @@ pub(super) struct ProjectTable {
 
 impl ProjectMetadata {
     // `[dependency-groups]` sits outside `[project]`, so it comes separately. Its `include-group` tables name no
-    // requirement and are skipped. The environment in `dirs` tells the modules a requirement installs under another
-    // name.
-    pub(super) fn of(project: ProjectTable, groups: &BTreeMap<String, Vec<toml::Value>>, dirs: &[&Path]) -> Self {
+    // requirement and are skipped. The project's environment, looked for only when the project lists a requirement,
+    // tells the modules a requirement installs under another name.
+    pub(super) fn of(
+        project: ProjectTable,
+        groups: &BTreeMap<String, Vec<toml::Value>>,
+        environment: impl FnOnce() -> Option<Environment>,
+    ) -> Self {
         let groups: Vec<&str> = groups.values().flatten().filter_map(toml::Value::as_str).collect();
         let specs = || project.dependencies.iter().chain(project.optional_dependencies.values().flatten());
         let distributions: FxHashSet<String> = specs()
@@ -55,7 +60,11 @@ impl ProjectMetadata {
             .chain(groups.iter().copied())
             .map(|spec| canonical_name(distribution_name(spec)))
             .collect();
-        let installed = installed_modules(dirs, &distributions);
+        let installed = if distributions.is_empty() {
+            FxHashMap::default()
+        } else {
+            environment().map(|environment| installed_modules(&environment, &distributions)).unwrap_or_default()
+        };
         let modules = |spec: &str| {
             let mut names = import_names(spec);
             names.extend(installed.get(&canonical_name(distribution_name(spec))).into_iter().flatten().cloned());

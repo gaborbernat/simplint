@@ -1,0 +1,6 @@
+---
+source: tests/common/mod.rs
+expression: "lint_fixture(rule, fixture, target_version)"
+---
+3:13 SMP318 `side_effect_lazy_import_pkg.hooks` changes shared state while it loads, which this lazy import defers to its first use: `side_effect_lazy_import_pkg/hooks.py:4` `ignore:atexit.register:process-call:side_effect_lazy_import_pkg.hooks`: calls `atexit.register`; accept all with `ignore::SMP318:side_effect_lazy_import_pkg.hooks`
+5:8 SMP318 `side_effect_lazy_import_pkg.settings` changes shared state while it loads, which this lazy import defers to its first use: `side_effect_lazy_import_pkg/settings.py:3` `ignore:os.environ.setdefault:process-call:side_effect_lazy_import_pkg.settings`: calls `os.environ.setdefault`; accept all with `ignore::SMP318:side_effect_lazy_import_pkg.settings`

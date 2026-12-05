@@ -12,6 +12,7 @@ use crate::project::doctest_code;
 use crate::rules::comments::Comment;
 use crate::rules::docstrings::rst::{Target, collect_targets};
 use crate::rules::edits::DebugFields;
+use crate::rules::imports::LazyFacts;
 use crate::rules::layout::{ClassOrder, class_order};
 use crate::rules::logic::{KindsCache, LocalScopes, RegexFacts};
 use crate::rules::module_variable::{ModuleVariable, module_variables};
@@ -45,6 +46,7 @@ pub(crate) struct FileState<'a> {
     own_line_comments: OnceCell<Vec<TextRange>>,
     expected_to_raise: OnceCell<FxHashSet<&'a str>>,
     regex_facts: OnceCell<RegexFacts<'a>>,
+    lazy: LazyFacts<'a>,
 }
 
 impl<'a> FileState<'a> {
@@ -68,6 +70,10 @@ impl<'a> FileState<'a> {
 
     pub(crate) fn kinds(&self) -> &KindsCache<'a> {
         &self.kinds
+    }
+
+    pub(crate) fn lazy(&self) -> &LazyFacts<'a> {
+        &self.lazy
     }
 
     pub(crate) fn local_scopes(&self, checker: &Checker<'a>) -> &LocalScopes<'a> {

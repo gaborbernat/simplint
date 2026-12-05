@@ -1,0 +1,125 @@
+=== s4/assign_global_control: STATE = 1
+=== s4/global_form_1: import os as STATE
+=== s4/global_form_10: type STATE = int
+=== s4/global_form_11: [STATE := x for x in (1,)]
+=== s4/global_form_13: from os import path as STATE
+=== s4/global_form_17: (STATE, other) = (1, 2)
+=== s4/global_form_18: STATE: int = 1
+=== s4/global_form_8: del STATE
+=== s4/global_form_9: STATE += 1
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+STATE = None
+
+
+def f():
+    global STATE
+    $
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s4/global_form_12: with open("x") as STATE:
+=== s4/global_form_2: for STATE in (1, 2):
+=== s4/global_form_5: def STATE():
+=== s4/global_form_6: class STATE:
+=== s4/global_form_7: if (STATE := 1):
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+STATE = None
+
+
+def f():
+    global STATE
+    $
+        pass
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s4/global_form_14: case [*STATE]:
+=== s4/global_form_16: case int() as STATE:
+=== s4/global_form_4: case STATE:
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+STATE = None
+
+
+def f():
+    global STATE
+    match 1:
+        $
+            pass
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s4/global_form_15
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+STATE = None
+
+
+def f():
+    global STATE
+    match {}:
+        case {**STATE}:
+            pass
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s4/global_form_3
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+STATE = None
+
+
+def f():
+    global STATE
+    try:
+        pass
+    except ValueError as STATE:
+        pass
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== gap/package_dict_getitem
+reports SMP319:unknown-object,SMP319:unsafe-function-call,SMP319:unsafe-function-call
+--- pkg/config.py
+from typing import Any
+
+table: dict[str, Any] = {}
+
+
+def register(key, value):
+    table[key] = value
+--- pkg/expr.py
+lazy from pkg import facade
+lazy from pkg.config import table as config
+
+USE = False
+
+
+def set_use(value):
+    global USE
+    USE = value
+
+
+set_use(config["compute"]["use"])
+REGISTER = facade.READY
+--- pkg/facade.py
+lazy from pkg.options import READY
+--- pkg/options.py
+lazy from pkg import config
+
+config.register("compute", {"use": True})
+READY = True
+--- pkg/user.py
+lazy from pkg import expr
+
+
+def run():
+    return expr.USE
+

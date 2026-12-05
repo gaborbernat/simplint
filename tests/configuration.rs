@@ -1,11 +1,12 @@
 mod common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use tempfile::TempDir;
 use test_case::test_case;
 
-use common::{CLEAN_MODULE, PASSED, SECTION, SECTIONED, SINGLE_X, check, project, read, simplint};
+use common::{CLEAN_MODULE, LAZY_PYPROJECT, PASSED, SECTION, SECTIONED, SINGLE_X, check, project, read, simplint};
 
 #[test]
 fn pyproject_configures_rules_and_target() {
@@ -1035,7 +1036,10 @@ max-cognitive-complexity = 15
                  [\n\t\"utils\",\n\t\"util\",\n\t\"utilities\",\n\t\"helpers\",\n\t\"helper\",\n\
                  \t\"common\",\n\t\"misc\",\n]\nlinter.imports.module_attributes = \
                  [\n\t\"app.settings\",\n]\nlinter.imports.module_attribute_scope = [\n\t\"project\",\n]\n\
-                 linter.imports.require_lazy_modules = false\nlinter.logic.max_helper_statements = 3\nlinter.logic.max_caller_statements = \
+                 linter.imports.require_lazy_modules = false\nlinter.imports.filter_lazy_effects = []\n\
+                 linter.imports.python = discover\n\
+                 linter.imports.python_environment = none\n\
+                 linter.logic.max_helper_statements = 3\nlinter.logic.max_caller_statements = \
                  20\nlinter.logic.max_tuple_elements = \
                  3\n\
                  linter.logic.max_cognitive_complexity = \
@@ -1121,6 +1125,23 @@ fn setuptools_tables_name_entry_points_by_dotted_attribute() {
     assert_eq!(shown, ["\t\"pkg.build:Command\",", "\t\"pkg:__version__\","]);
 }
 
+#[test_case(&[], &["side-effect-lazy-import (SMP318)", "order-dependent-lazy-import (SMP320)"] ; "default")]
+#[test_case(
+    &["--extend-select", "SMP319"],
+    &["side-effect-lazy-import (SMP318)", "uncertain-lazy-import (SMP319)", "order-dependent-lazy-import (SMP320)"] ;
+    "named"
+)]
+fn show_settings_enables_uncertain_lazy_import_only_when_named(args: &[&str], enabled: &[&str]) {
+    let root = project(&[("module.py", "")]);
+    let stdout = check(root.path(), &[&["--show-settings"], args].concat()).1;
+    let lazy: Vec<&str> = shown_setting(&stdout, "linter.rules.enabled", "]\n")
+        .lines()
+        .filter_map(|line| line.strip_prefix('\t')?.strip_suffix(','))
+        .filter(|rule| ["(SMP318)", "(SMP319)", "(SMP320)"].iter().any(|code| rule.ends_with(code)))
+        .collect();
+    assert_eq!(lazy, enabled);
+}
+
 // What `--show-settings` prints for one setting, from its name up to the next setting.
 fn shown_setting<'s>(stdout: &'s str, setting: &str, next: &str) -> &'s str {
     let start = stdout.find(setting).expect("the setting is shown");
@@ -1178,6 +1199,21 @@ fn inline_config_sets_options_ruff_does_not_know() {
     assert_eq!(
         shown_setting(&stdout, "linter.project_kind", "\nlinter.docstring_style = rst\n"),
         "linter.project_kind = library\nlinter.api_packages = [\n\t\"module\",\n]"
+    );
+}
+
+#[test]
+fn show_settings_lists_the_lazy_effect_filter_as_written() {
+    let pyproject = "[tool.simplint.imports]\n\
+                     filter-lazy-effects = [\"ignore:::app.*\", \"ignore:atexit.register:process-call\", \
+                     \"error::unproven\"]\n";
+    let root = project(&[("pyproject.toml", pyproject), ("module.py", "")]);
+    let stdout = check(root.path(), &["--show-settings"]).1;
+    assert_eq!(
+        shown_setting(&stdout, "linter.imports.filter_lazy_effects", "\nlinter.logic"),
+        "linter.imports.filter_lazy_effects = \
+         [\n\t\"ignore:::app.*\",\n\t\"ignore:atexit.register:process-call\",\n\t\"error::unproven\",\n]\n\
+         linter.imports.python = discover\nlinter.imports.python_environment = none"
     );
 }
 
@@ -1250,4 +1286,401 @@ fn pgo_training_config_has_no_ruff_conflict() {
     let root = project(&[("pgo.toml", include_str!("../tasks/pgo.toml")), ("module.py", "x = 1\n")]);
     let (code, _, stderr) = check(root.path(), &["--config", "pgo.toml"]);
     assert_eq!((code, stderr), (1, String::new()));
+}
+
+// The environment `--show-settings` says `side-effect-lazy-import` reads, the exit code and the error.
+fn shown_environment(root: &Path, args: &[&str], variables: &[(&str, &str)]) -> (i32, String, String) {
+    let (code, stdout, stderr) =
+        common::simplint_with(root, &[&["check", "--show-settings"], args].concat(), "", variables);
+    let shown = stdout.lines().find_map(|line| line.strip_prefix("linter.imports.python_environment = "));
+    (code, shown.unwrap_or_default().to_owned(), stderr)
+}
+
+fn found_at(environment: &Path, origin: &str) -> (i32, String, String) {
+    (0, format!("\"{}\" ({origin})", common::canonical(environment).display()), String::new())
+}
+
+fn python_setting(value: &str) -> String {
+    format!("[tool.simplint.imports]\npython = {value}\n")
+}
+
+#[test]
+fn configured_environment_directory_is_read() {
+    let root = project(&[("pyproject.toml", python_setting("\"env\"").as_str()), ("module.py", "")]);
+    let environment = common::python_environment(&root.path().join("env"), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "`environment.python` setting"));
+}
+
+#[test]
+fn configured_interpreter_names_its_environment() {
+    let setting = python_setting(&format!("\"{}\"", common::interpreter_in("env")));
+    let root = project(&[("pyproject.toml", setting.as_str()), ("module.py", "")]);
+    let environment = common::python_environment(&root.path().join("env"), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "`environment.python` setting"));
+}
+
+#[test]
+fn python_flag_overrides_the_setting() {
+    let root = project(&[("pyproject.toml", python_setting("\"missing\"").as_str()), ("module.py", "")]);
+    let environment = common::python_environment(&root.path().join("env"), &[]);
+    assert_eq!(
+        shown_environment(root.path(), &["--python", "env"], &[]),
+        found_at(&environment, "`--python` argument")
+    );
+}
+
+#[test_case("[tool.simplint]\n" ; "without_a_ty_table")]
+#[test_case("[tool]\nty = 1\n" ; "ty_not_a_table")]
+fn local_venv_is_found(pyproject: &str) {
+    let root = project(&[("pyproject.toml", pyproject), ("module.py", "")]);
+    let environment = common::python_environment(&root.path().join(".venv"), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "local virtual environment"));
+}
+
+#[test]
+fn virtual_env_variable_wins_over_local_venv() {
+    let root = project(&[("pyproject.toml", "[tool.simplint]\n"), ("module.py", "")]);
+    common::python_environment(&root.path().join(".venv"), &[]);
+    let environment = common::python_environment(&root.path().join("active"), &[]);
+    let variable = environment.display().to_string();
+    assert_eq!(
+        shown_environment(root.path(), &[], &[("VIRTUAL_ENV", &variable)]),
+        found_at(&environment, "`VIRTUAL_ENV` environment variable")
+    );
+}
+
+#[test_case(&python_setting("false"), &[] ; "setting_off")]
+#[test_case("[tool.simplint]\nselect = [\"SMP101\"]\n", &[] ; "rule_not_selected")]
+#[test_case("[tool.simplint]\n", &["--isolated"] ; "isolated")]
+fn no_environment_is_read(pyproject: &str, args: &[&str]) {
+    let root = project(&[("pyproject.toml", pyproject), ("module.py", "")]);
+    common::python_environment(&root.path().join(".venv"), &[]);
+    assert_eq!(shown_environment(root.path(), args, &[]), (0, "none".to_owned(), String::new()));
+}
+
+#[test]
+fn isolated_run_reads_the_named_environment() {
+    let root = project(&[("module.py", "")]);
+    let environment = common::python_environment(&root.path().join("env"), &[]);
+    assert_eq!(
+        shown_environment(root.path(), &["--isolated", "--python", "env"], &[]),
+        found_at(&environment, "`--python` argument")
+    );
+}
+
+#[test_case(&[("module.py", "")] ; "nothing_to_find")]
+#[test_case(&[("module.py", ""), (".venv/lib/placeholder", "")] ; "broken_local_venv")]
+fn missing_environment_is_no_error(files: &[(&str, &str)]) {
+    let root = project(&[&[("pyproject.toml", "[tool.simplint]\n")], files].concat());
+    assert_eq!(shown_environment(root.path(), &[], &[]), (0, "none".to_owned(), String::new()));
+}
+
+// A `.venv` that names an interpreter but holds no packages is a real environment gone wrong, unlike a stray folder.
+#[test]
+fn local_venv_without_packages_warns() {
+    let root = project(&[("module.py", ""), (".venv/pyvenv.cfg", "home = /usr/bin\nversion = 3.15.0\n")]);
+    let (code, shown, stderr) = shown_environment(root.path(), &[], &[]);
+    let warning = format!("warning: Invalid local virtual environment `{}`", root.path().join(".venv").display());
+    assert_eq!((code, shown.as_str(), stderr.contains(&warning)), (0, "none", true), "{stderr}");
+}
+
+// The last place ty looks: an interpreter on `PATH`, here the only one the test's `PATH` holds.
+#[test]
+fn interpreter_on_path_is_found() {
+    let root = project(&[("module.py", "")]);
+    let environment = common::python_environment(&root.path().join("on-path"), &[]);
+    let interpreter = environment.join(common::interpreter_in(""));
+    #[cfg(unix)]
+    common::set_mode(&interpreter, 0o755);
+    let directory = interpreter.parent().expect("the interpreter sits in a directory").display().to_string();
+    assert_eq!(
+        shown_environment(root.path(), &[], &[("PATH", &directory)]),
+        found_at(&environment, "Python binary discovered in $PATH")
+    );
+}
+
+#[test]
+fn broken_virtual_env_variable_warns() {
+    let root = project(&[("module.py", "")]);
+    let missing = root.path().join("gone").display().to_string();
+    let (code, shown, stderr) = shown_environment(root.path(), &[], &[("VIRTUAL_ENV", &missing)]);
+    let warning = format!("warning: Invalid `VIRTUAL_ENV` environment variable `{missing}`");
+    assert_eq!((code, shown.as_str(), stderr.contains(&warning)), (0, "none", true), "{stderr}");
+}
+
+// A conda environment `CONDA_PREFIX` selects, with an interpreter but no `site-packages`.
+#[test]
+fn broken_conda_prefix_warns() {
+    let root = project(&[("module.py", ""), (&common::interpreter_in("conda"), "")]);
+    let prefix = root.path().join("conda").display().to_string();
+    let variables = [("CONDA_PREFIX", prefix.as_str()), ("CONDA_DEFAULT_ENV", "conda")];
+    let (code, shown, stderr) = shown_environment(root.path(), &[], &variables);
+    let warning = format!("warning: Invalid `CONDA_PREFIX` environment variable `{prefix}`");
+    assert_eq!((code, shown.as_str(), stderr.contains(&warning)), (0, "none", true), "{stderr}");
+}
+
+const LAZY_PLUGIN: [(&str, &str); 3] = [
+    ("pyproject.toml", "[project]\nname = \"demo\"\nrequires-python = \">=3.15\"\n"),
+    ("app/__init__.py", ""),
+    ("app/plugin.py", "import os\n\nos.environ[\"APP_PLUGIN\"] = \"1\"\n"),
+];
+
+// Standard input reads the project modules its lazy imports reach from the disk, as a run of its file does. A run of
+// one file indexes again once it finds the modules its lazy imports reach, and warns about the environment once.
+#[test_case(&[], "" ; "files")]
+#[test_case(&["app/main.py"], "" ; "named_file")]
+#[test_case(&["--stdin-filename", "app/main.py", "-"], "lazy import app.plugin\n" ; "standard_input")]
+fn broken_virtual_env_variable_warns_and_reports_project_modules(args: &[&str], stdin: &str) {
+    let root = project(&[&LAZY_PLUGIN[..], &[("app/main.py", "lazy import app.plugin\n")]].concat());
+    let missing = root.path().join("gone").display().to_string();
+    let args = [&["check", "--no-cache", "--select", "SMP318"], args].concat();
+    let (code, stdout, stderr) = common::simplint_with(root.path(), &args, stdin, &[("VIRTUAL_ENV", &missing)]);
+    assert_eq!(
+        (code, stdout.contains("SMP318 `app.plugin`"), stderr.matches("warning: Invalid `VIRTUAL_ENV`").count()),
+        (1, true, 1),
+        "{stdout}{stderr}"
+    );
+}
+
+#[test_case(&[], &[] ; "configured_files")]
+#[test_case(&[], &["--stdin-filename", "app/main.py", "-"] ; "configured_standard_input")]
+#[test_case(&["--python", "missing"], &[] ; "flag_files")]
+#[test_case(&["--python", "missing"], &["--stdin-filename", "app/main.py", "-"] ; "flag_standard_input")]
+fn named_environment_that_is_missing_fails_the_check(flag: &[&str], input: &[&str]) {
+    let pyproject = format!("{}{}", LAZY_PLUGIN[0].1, python_setting("\"missing\""));
+    let root = project(&[("pyproject.toml", pyproject.as_str()), ("app/main.py", "lazy import app.plugin\n")]);
+    let args = [&["check", "--no-cache", "--select", "SMP318"], flag, input].concat();
+    let (code, _, stderr) = common::simplint_with(root.path(), &args, "lazy import app.plugin\n", &[]);
+    let reason = "does not point to a Python executable or a directory on disk";
+    assert_eq!((code, stderr.contains(reason)), (2, true), "{stderr}");
+}
+
+// `missing-lazy-module` may write the first `__lazy_modules__` when the settings require one, so the environment is
+// looked up even before a lazy import exists; from Python 3.15 the rule leaves the list to the `lazy` keyword.
+#[test_case(&[], "3.14", true ; "files")]
+#[test_case(&["--stdin-filename", "app/main.py", "-"], "3.14", true ; "standard_input")]
+#[test_case(&[], "3.15", false ; "lazy_keyword")]
+fn named_environment_is_read_when_lazy_modules_are_required(input: &[&str], python: &str, read: bool) {
+    let required = "[tool.simplint.imports]\nrequire-lazy-modules = true\npython = \"missing\"\n";
+    let pyproject = format!("[project]\nname = \"demo\"\nrequires-python = \">={python}\"\n{required}");
+    let root = project(&[("pyproject.toml", pyproject.as_str()), ("app/main.py", "import app.plugin\n")]);
+    let args = [&["check", "--no-cache", "--select", "SMP314,SMP318"], input].concat();
+    let (code, _, stderr) = common::simplint_with(root.path(), &args, "import app.plugin\n", &[]);
+    let reason = "does not point to a Python executable or a directory on disk";
+    assert_eq!((code, stderr.contains(reason)), (if read { 2 } else { 0 }, read), "{stderr}");
+}
+
+// Without a lazy import in the run, the rule has nothing to defer, so no environment is looked up.
+#[test_case(&[] ; "files")]
+#[test_case(&["--stdin-filename", "app/main.py", "-"] ; "standard_input")]
+fn named_environment_is_not_read_without_a_lazy_import(input: &[&str]) {
+    let pyproject = format!("{}{}", LAZY_PLUGIN[0].1, python_setting("\"missing\""));
+    let root = project(&[("pyproject.toml", pyproject.as_str()), ("app/main.py", "import app.plugin\n")]);
+    let args = [&["check", "--no-cache", "--select", "SMP318"], input].concat();
+    let (code, _, stderr) = common::simplint_with(root.path(), &args, "import app.plugin\n", &[]);
+    assert_eq!((code, stderr), (0, String::new()));
+}
+
+#[test_case("\"plain\"", "Python installation" ; "directory_without_site_packages")]
+#[test_case("\"missing\"", "does not point to a Python executable or a directory on disk" ; "missing_path")]
+fn configured_path_that_is_no_environment_fails(value: &str, reason: &str) {
+    let root = project(&[("pyproject.toml", python_setting(value).as_str()), ("module.py", ""), ("plain/x", "")]);
+    let (code, _, stderr) = shown_environment(root.path(), &[], &[]);
+    let pyproject = root.path().join("pyproject.toml");
+    let context = format!("Invalid `imports.python` in {}", pyproject.display());
+    assert_eq!((code, stderr.contains(&context), stderr.contains(reason)), (2, true, true), "{stderr}");
+}
+
+const TY_PYPROJECT: &str = "[tool.ty.environment]\npython = \"from-pyproject\"\n";
+const TY_TOML: &str = "[environment]\npython = \"from-ty-toml\"\n";
+
+#[test_case(&[("pyproject.toml", TY_PYPROJECT)], "from-pyproject" ; "pyproject_only")]
+#[test_case(&[("ty.toml", TY_TOML)], "from-ty-toml" ; "ty_toml_only")]
+#[test_case(&[("pyproject.toml", TY_PYPROJECT), ("ty.toml", TY_TOML)], "from-ty-toml" ; "ty_toml_wins_over_pyproject")]
+#[test_case(&[("ty.toml", "[environment]\npython = \"envs/nested\"\n")], "envs/nested" ; "relative_path")]
+fn ty_environment_python_is_read(files: &[(&str, &str)], environment: &str) {
+    let root = project(&[files, &[("module.py", "")]].concat());
+    let environment = common::python_environment(&root.path().join(environment), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "`environment.python` setting"));
+}
+
+#[test_case(&python_setting("\"own\""), &[], "own", "`environment.python` setting" ; "simplint_setting_wins")]
+#[test_case("", &["--python", "own"], "own", "`--python` argument" ; "flag_wins")]
+fn ty_environment_python_yields_to(pyproject: &str, args: &[&str], environment: &str, origin: &str) {
+    let root = project(&[
+        ("pyproject.toml", pyproject),
+        ("ty.toml", "[environment]\npython = \"missing\"\n"),
+        ("module.py", ""),
+    ]);
+    let environment = common::python_environment(&root.path().join(environment), &[]);
+    assert_eq!(shown_environment(root.path(), args, &[]), found_at(&environment, origin));
+}
+
+// The environment ty's setting names is the one whose installed modules the lazy-import rules read.
+#[test]
+fn ty_environment_python_provides_installed_modules() {
+    let pyproject = format!("{}\n{TY_PYPROJECT}", LAZY_PLUGIN[0].1);
+    let root = project(&[("pyproject.toml", pyproject.as_str()), ("app/main.py", "lazy import six\n")]);
+    let installed = [("six.py", "import os\n\nos.environ[\"SIX\"] = \"1\"\n")];
+    common::python_environment(&root.path().join("from-pyproject"), &installed);
+    let (code, stdout, stderr) = common::simplint_with(root.path(), &["check", "--select", "SMP318"], "", &[]);
+    assert_eq!((code, stdout.contains("SMP318 `six`")), (1, true), "{stdout}{stderr}");
+}
+
+#[test]
+fn python_setting_off_ignores_ty() {
+    let root =
+        project(&[("pyproject.toml", python_setting("false").as_str()), ("ty.toml", TY_TOML), ("module.py", "")]);
+    common::python_environment(&root.path().join("from-ty-toml"), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), (0, "none".to_owned(), String::new()));
+}
+
+#[test_case("[environment]\nroot = [\"src\"]\n" ; "key_absent")]
+#[test_case("[src]\nroot = [\"src\"]\n" ; "table_absent")]
+#[test_case("environment = 1\n" ; "table_of_another_type")]
+fn ty_config_without_the_key_discovers(ty_toml: &str) {
+    let root = project(&[("ty.toml", ty_toml), ("module.py", "")]);
+    let environment = common::python_environment(&root.path().join(".venv"), &[]);
+    assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "local virtual environment"));
+}
+
+#[test_case("ty.toml", TY_TOML, "Invalid `environment.python` in" ; "ty_toml_path_missing")]
+#[test_case("pyproject.toml", TY_PYPROJECT, "Invalid `tool.ty.environment.python` in" ; "pyproject_path_missing")]
+#[test_case("ty.toml", "[environment\n", "Failed to parse" ; "malformed_ty_toml")]
+#[test_case("ty.toml", "[environment]\npython = 3\n", "`environment.python` in" ; "ty_toml_wrong_type")]
+#[test_case(
+    "pyproject.toml",
+    "[tool.ty.environment]\npython = false\n",
+    "`tool.ty.environment.python` in"
+    ; "pyproject_wrong_type"
+)]
+fn ty_environment_python_errors_name_the_file(name: &str, content: &str, error: &str) {
+    let root = project(&[(name, content), ("module.py", "")]);
+    let (code, _, stderr) = shown_environment(root.path(), &[], &[]);
+    let named = format!("{error} {}", root.path().join(name).display());
+    assert_eq!((code, stderr.contains(&named)), (2, true), "{stderr}");
+}
+
+// ty's configuration matters only where the environment is looked up, so one simplint cannot use fails no other run.
+#[test_case("[environment\n", "SMP001", "lazy import json\n" ; "malformed_without_the_rule")]
+#[test_case("[environment]\npython = 3\n", "SMP318", "import json\n" ; "wrong_type_without_a_lazy_import")]
+#[test_case("[environment]\npython = \"missing-venv\"\n", "SMP001", "lazy import json\n" ; "missing_without_the_rule")]
+fn ty_config_is_not_read_where_no_environment_is(ty_toml: &str, select: &str, source: &str) {
+    let root = ty_config_project(ty_toml, source);
+    let (status, _, stderr) = check(root.path(), &["--no-cache", "--select", select]);
+    assert_eq!((status, stderr.as_str()), (0, ""));
+}
+
+#[test_case("[environment\n", "Failed to parse" ; "malformed")]
+#[test_case("[environment]\npython = \"missing-venv\"\n", "Invalid `environment.python` in" ; "missing")]
+fn ty_config_fails_the_run_where_the_environment_is_read(ty_toml: &str, error: &str) {
+    let root = ty_config_project(ty_toml, "lazy import json\n");
+    let (status, _, stderr) = check(root.path(), &["--no-cache", "--select", "SMP318"]);
+    let named = format!("{error} {}", root.path().join("ty.toml").display());
+    assert_eq!((status, stderr.contains(&named)), (2, true), "{stderr}");
+}
+
+fn ty_config_project(ty_toml: &str, source: &str) -> TempDir {
+    project(&[("pyproject.toml", LAZY_PYPROJECT), ("ty.toml", ty_toml), ("module.py", source)])
+}
+
+#[test_case(&[], "from-ty-toml", "ty's `environment.python` in `{root}/ty.toml`" ; "ty_config")]
+#[test_case(&["--python", "flagged"], "flagged", "`--python`" ; "flag")]
+fn show_settings_names_where_python_comes_from(args: &[&str], environment: &str, from: &str) {
+    let root = project(&[("ty.toml", TY_TOML), ("module.py", "")]);
+    common::python_environment(&root.path().join(environment), &[]);
+    let stdout = check(root.path(), &[&["--show-settings"], args].concat()).1;
+    let from = from.replace("{root}", &root.path().display().to_string());
+    let expected = format!("linter.imports.python = \"{}\" (from {from})", root.path().join(environment).display());
+    assert_eq!(shown_setting(&stdout, "linter.imports.python = ", "\n"), expected);
+}
+
+#[test]
+fn python_setting_rejects_true() {
+    let root = project(&[("pyproject.toml", python_setting("true").as_str()), ("module.py", "")]);
+    let (code, _, stderr) = shown_environment(root.path(), &[], &[]);
+    assert_eq!(
+        (code, stderr.contains("expected a path to a Python environment or interpreter, or `false`")),
+        (2, true),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn show_settings_lists_the_python_setting() {
+    let root = project(&[("pyproject.toml", python_setting("\"env\"").as_str()), ("module.py", "")]);
+    common::python_environment(&root.path().join("env"), &[]);
+    let stdout = check(root.path(), &["--show-settings"]).1;
+    assert_eq!(
+        shown_setting(&stdout, "linter.imports.python = ", "\n"),
+        format!(
+            "linter.imports.python = \"{}\" (from `imports.python` in `{}`)",
+            root.path().join("env").display(),
+            root.path().join("pyproject.toml").display()
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn python_flag_must_be_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let root = project(&[("module.py", "")]);
+    let output = common::command(root.path())
+        .args(["check", "--show-settings", "--python"])
+        .arg(std::ffi::OsStr::from_bytes(b"env\xff"))
+        .output()
+        .expect("runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!((output.status.code(), stderr.contains("is not a UTF-8 path")), (Some(2), true), "{stderr}");
+}
+
+#[cfg(unix)]
+fn not_utf8(name: &[u8]) -> &Path {
+    use std::os::unix::ffi::OsStrExt;
+
+    Path::new(std::ffi::OsStr::from_bytes(name))
+}
+
+// ty takes UTF-8 paths only: a project directory it cannot name has no `.venv` to find, while a setting written there
+// or a working directory it cannot name fails as a configured path does.
+#[cfg(unix)]
+#[test_case("[tool.simplint]\n", from_root, 0, "none", "" ; "discovered")]
+#[test_case("[tool.simplint.imports]\npython = \"env\"\n", from_root, 2, "", "is not a UTF-8 path" ; "configured")]
+#[test_case("[tool.simplint]\n", from_inside, 2, "", "is not a UTF-8 path" ; "working_directory")]
+fn environment_of_a_project_whose_directory_is_not_utf8(
+    pyproject: &str,
+    placed: fn(&Path, &Path) -> (PathBuf, PathBuf),
+    code: i32,
+    shown_as: &str,
+    error: &str,
+) {
+    let directory = not_utf8(b"pr\xffoject");
+    let root = project(&[(directory.join("pyproject.toml"), pyproject), (directory.join("module.py"), "")]);
+    common::python_environment(&root.path().join(directory).join(".venv"), &[]);
+    let (cwd, target) = placed(root.path(), directory);
+    let output = common::command(root.path())
+        .current_dir(cwd)
+        .args(["check", "--show-settings"])
+        .arg(target)
+        .output()
+        .expect("runs");
+    let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    let shown = stdout.lines().find_map(|line| line.strip_prefix("linter.imports.python_environment = "));
+    assert_eq!(
+        (output.status.code(), shown.unwrap_or_default(), stderr.contains(error)),
+        (Some(code), shown_as, true),
+        "{stderr}"
+    );
+}
+
+#[cfg(unix)]
+fn from_root(root: &Path, directory: &Path) -> (PathBuf, PathBuf) {
+    (root.to_path_buf(), directory.to_path_buf())
+}
+
+#[cfg(unix)]
+fn from_inside(root: &Path, directory: &Path) -> (PathBuf, PathBuf) {
+    (root.join(directory), PathBuf::from("."))
 }

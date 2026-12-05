@@ -23,7 +23,7 @@ struct CachedRoot {
 
 impl DocReferences {
     pub(super) fn cached(path: &Path, key: u64) -> Option<Self> {
-        let cached = rkyv::from_bytes::<CachedDocs, rkyv::rancor::Error>(&cache::read_aligned(path).ok()?).ok()?;
+        let cached = cache::load::<CachedDocs>(path)?;
         (cached.key == key).then(|| Self {
             names: cached.names.into_iter().collect(),
             scopes: cached.scopes.into_iter().collect(),
@@ -67,12 +67,7 @@ impl DocReferences {
                 })
                 .collect(),
         };
-        let written = rkyv::to_bytes::<rkyv::rancor::Error>(&cached)
-            .map_err(anyhow::Error::from)
-            .and_then(|bytes| cache::write_atomically(path, &bytes));
-        if let Err(error) = written {
-            log::error!("Failed to write the documentation cache {}: {error:?}", path.display());
-        }
+        cache::store(path, &cached, "documentation");
     }
 }
 

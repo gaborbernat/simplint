@@ -8,9 +8,7 @@ use super::lazy_modules::{
 };
 use crate::lint::checker::Checker;
 use crate::lint::registry::Rule;
-use crate::syntax::is_lazy;
-
-const IMPORT_ERRORS: [&str; 4] = ["ImportError", "ModuleNotFoundError", "Exception", "BaseException"];
+use crate::syntax::{IMPORT_ERROR_CATCHERS, is_lazy};
 
 pub fn suppressed_lazy_import(checker: &Checker) {
     let declaration = declaration(checker);
@@ -91,5 +89,8 @@ fn suppresses_import_error(checker: &Checker, expr: &Expr) -> bool {
     };
     let semantic = checker.semantic();
     semantic.resolves_to(func, &["contextlib", "suppress"])
-        && arguments.args.iter().any(|argument| IMPORT_ERRORS.iter().any(|name| semantic.is_builtin(argument, name)))
+        && arguments
+            .args
+            .iter()
+            .any(|argument| IMPORT_ERROR_CATCHERS.iter().any(|name| semantic.is_builtin(argument, name)))
 }

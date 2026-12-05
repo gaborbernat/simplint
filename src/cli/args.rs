@@ -16,7 +16,7 @@ use ruff_options_metadata::{OptionField, OptionSet, OptionsMetadata, Visit};
 use serde::Deserialize;
 
 use crate::lint::registry::Rule;
-use crate::settings::{Configuration, Overrides, SimplintOptions, Source, ruff_selector};
+use crate::settings::{Configuration, ImportsOptions, Overrides, PythonOption, SimplintOptions, Source, ruff_selector};
 
 // Ruff's help colors.
 const STYLES: Styles = Styles::styled()
@@ -183,6 +183,12 @@ pub struct CheckCommand {
     /// The minimum Python version that should be supported.
     #[arg(long, value_enum)]
     target_version: Option<PythonVersion>,
+    /// The Python environment, or the interpreter inside it, whose installed packages `up-type-checking-lazy-import`,
+    /// `missing-lazy-module` and `side-effect-lazy-import` read. Overrides `imports.python` and ty's
+    /// `environment.python`; without any, simplint looks at `VIRTUAL_ENV`, an active Conda or Pixi environment, `.venv`
+    /// in the project root, a base Conda environment, then `python3` or `python` on `PATH`.
+    #[arg(long, value_name = "PATH")]
+    python: Option<PathBuf>,
     /// Enable Ruff's preview rules when checking fixes. Preview output uses rule names unless Ruff's
     /// `output-prefer-rule-codes` is set. simplint has no preview rules of its own. Use `--no-preview` to disable.
     #[arg(long, overrides_with("no_preview"))]
@@ -402,6 +408,10 @@ impl CheckCommand {
             unfixable: chained(&self.unfixable, &self.extend_unfixable),
             per_file_ignores: self.per_file_ignores.as_deref().map(collect_per_file_ignores),
             extend_per_file_ignores: self.extend_per_file_ignores.as_deref().map(collect_per_file_ignores),
+            imports: self
+                .python
+                .clone()
+                .map(|path| ImportsOptions { python: Some(PythonOption::Path(path)), ..ImportsOptions::default() }),
             ..SimplintOptions::default()
         }
     }
