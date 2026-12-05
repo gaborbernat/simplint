@@ -29,7 +29,7 @@ const HEAVY_EFFECT: &str = "`pkg/heavy.py:3` process-call: calls `sys.path.appen
 fn side_effect_lazy_import_reports_what_the_load_reads_lazily(helper: &str, target: &str) {
     let files = [("pkg/__init__.py", ""), LAZY_MAIN, ("pkg/helper.py", helper), HEAVY, ("pkg/target.py", target)];
     let found: Vec<String> =
-        side_effects_of(&files).into_iter().filter(|report| report.starts_with("pkg/main")).collect();
+        side_effects_of(&files).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, [deferred_target(HEAVY_EFFECT)]);
 }
 
@@ -45,7 +45,7 @@ fn side_effect_lazy_import_reports_what_a_lazily_read_load_reads_in_turn() {
         ("pkg/target.py", "from pkg.helper import middle\n"),
     ];
     let found: Vec<String> =
-        side_effects_of(&files).into_iter().filter(|report| report.starts_with("pkg/main")).collect();
+        side_effects_of(&files).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, [deferred_target(HEAVY_EFFECT)]);
 }
 
@@ -60,7 +60,7 @@ fn side_effect_lazy_import_leaves_a_load_that_reads_nothing_lazily(target: &str)
         ("pkg/target.py", target),
     ];
     let found: Vec<String> =
-        side_effects_of(&files).into_iter().filter(|report| report.starts_with("pkg/main")).collect();
+        side_effects_of(&files).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -71,7 +71,7 @@ fn side_effect_lazy_import_leaves_a_load_that_reads_nothing_lazily(target: &str)
 #[test_case("lazy from pkg.helper import value\n\nX = value\n" ; "name_another_module_binds_lazily")]
 #[test_case("lazy import pkg.heavy as heavy\n\n\ndef setup():\n    return heavy.path\n\n\nsetup()\n" ; "read_in_a_function_the_load_calls")]
 fn side_effect_lazy_import_reports_what_reading_an_own_lazy_name_loads(target: &str) {
-    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with("pkg/main")).collect();
+    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, [deferred_target(HEAVY_EFFECT)]);
 }
 
@@ -103,7 +103,7 @@ fn own_reads(target: &str) -> Vec<String> {
     ; "after_statements_that_run_nothing"
 )]
 fn side_effect_lazy_import_leaves_an_own_lazy_import_the_next_statement_reads(target: &str) {
-    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with("pkg/target")).collect();
+    let found: Vec<String> = own_reads(target).into_iter().filter(|report| report.starts_with(&common::native("pkg/target"))).collect();
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -120,7 +120,7 @@ fn side_effect_lazy_import_leaves_an_own_lazy_import_the_next_statement_reads(ta
 fn side_effect_lazy_import_reports_an_own_lazy_import_read_late_or_maybe(rest: &str) {
     let found: Vec<String> = own_reads(&format!("lazy import pkg.heavy as heavy\n{rest}"))
         .into_iter()
-        .filter(|report| report.starts_with("pkg/target"))
+        .filter(|report| report.starts_with(&common::native("pkg/target")))
         .collect();
     assert_eq!(found, [deferred("pkg/target.py:1:13-1:22", "pkg.heavy", HEAVY_EFFECT)]);
 }
@@ -147,7 +147,7 @@ fn side_effect_lazy_import_reports_an_own_lazy_import_read_after_another_load() 
 fn side_effect_lazy_import_leaves_an_own_lazy_name_the_load_does_not_read(target: &str) {
     let files = [("pkg/__init__.py", ""), LAZY_MAIN, HEAVY, ("pkg/target.py", target)];
     let found: Vec<String> =
-        side_effects_of(&files).into_iter().filter(|report| report.starts_with("pkg/main")).collect();
+        side_effects_of(&files).into_iter().filter(|report| report.starts_with(&common::native("pkg/main"))).collect();
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -214,7 +214,7 @@ fn uncertain_lazy_import_reports_a_call_of_what_the_load_reads_lazily_at_its_fil
     ];
     let found: Vec<String> = modules_target(&modules, "from pkg.helper import heavy\n")
         .into_iter()
-        .filter(|report| report.starts_with("pkg/main"))
+        .filter(|report| report.starts_with(&common::native("pkg/main")))
         .collect();
     let calls = "`pkg.other.run` (call at `pkg/heavy.py:3`; changes `pkg.other.LOG`)";
     assert_eq!(found, [uncertain_target(calls)]);
@@ -227,7 +227,8 @@ fn uncertain_lazy_import_leaves_a_read_that_loads_nothing_more(native: &str, mai
     let files =
         [("pkg/__init__.py", ""), HOOKED_BASE, HOOKED_LOCK, ("pkg/native/__init__.py", native), ("pkg/main.py", main)];
     let reports = uncertain_of("", "SMP319", &files);
-    assert!(reports.iter().all(|report| !report.starts_with("pkg/main.py")), "{reports:?}");
+    let main = common::native("pkg/main.py");
+    assert!(reports.iter().all(|report| !report.starts_with(&main)), "{reports:?}");
 }
 
 // What the module importing the lazy one calls and subclasses, each logging what it runs to `LOG`.
@@ -272,7 +273,7 @@ fn reports(eff: &str, files: &[(&str, &str)]) -> Vec<String> {
         .iter()
         .map(|diagnostic| {
             let file = std::path::Path::new(common::text(&diagnostic["filename"])).strip_prefix(&root);
-            let file = file.expect("a project file").display().to_string().replace(std::path::MAIN_SEPARATOR, "/");
+            let file = file.expect("a project file").display().to_string();
             let module = common::text(&diagnostic["message"]).split('`').nth(1).expect("a module").to_owned();
             let (row, column) = (&diagnostic["location"]["row"], &diagnostic["location"]["column"]);
             format!("{file}:{row}:{column} {} {module}", common::text(&diagnostic["code"]))
@@ -351,7 +352,7 @@ fn reports(eff: &str, files: &[(&str, &str)]) -> Vec<String> {
 #[test_case("assert X\n", &[MAIN, OWN] ; "assertion")]
 #[test_case("try:\n    Y = X\nexcept ImportError:\n    Y = None\n", &[MAIN, OWN] ; "try_body")]
 fn own_read_or_code_first(body: &str, expected: &[&str]) {
-    assert_eq!(reports(EFF, &[("pkg/target.py", &format!("{HEAD}{body}"))]), expected);
+    assert_eq!(reports(EFF, &[("pkg/target.py", &format!("{HEAD}{body}"))]), common::natives(expected));
 }
 
 // Only the first of the pending lazy imports loads where an eager one would; reading a later one first swaps their
@@ -361,14 +362,14 @@ fn own_read_or_code_first(body: &str, expected: &[&str]) {
 #[test_case("Y = S\n", &[MAIN, OWN, "pkg/target.py:3:27 SMP318 pkg.side"] ; "second_alone")]
 fn two_pending_imports(body: &str, expected: &[&str]) {
     let target = format!("{HEAD}lazy from pkg.side import S\n{body}");
-    assert_eq!(reports(EFF, &[("pkg/target.py", &target)]), expected);
+    assert_eq!(reports(EFF, &[("pkg/target.py", &target)]), common::natives(expected));
 }
 
 #[test]
 fn name_bound_again_by_a_later_import() {
     let target = format!("{HEAD}lazy from pkg.side import S as X\nY = X\n");
     let expected = [MAIN, OWN, "pkg/target.py:3:27 SMP318 pkg.side"];
-    assert_eq!(reports(EFF, &[("pkg/target.py", &target)]), expected);
+    assert_eq!(reports(EFF, &[("pkg/target.py", &target)]), common::natives(&expected));
 }
 
 // `pkg.eff` imports `pkg.target` back, so its load sees what `pkg.target` bound before the read, where an eager import
@@ -379,7 +380,8 @@ fn name_bound_again_by_a_later_import() {
 fn import_cycle(body: &str, expected: &[&str]) {
     let eff = "import sys\nfrom pkg import other\nimport pkg.target\nother.LOG.append(getattr(sys.modules[\"pkg.target\"], \
                \"Z\", None))\nX = 1\n";
-    assert_eq!(reports(eff, &[("pkg/target.py", &format!("lazy from pkg.eff import X\n{body}"))]), expected);
+    let target = format!("lazy from pkg.eff import X\n{body}");
+    assert_eq!(reports(eff, &[("pkg/target.py", &target)]), common::natives(expected));
 }
 
 // `pkg.helper` holds the lazy import and another module reads its name after code of its own, which the helper's file
@@ -395,7 +397,7 @@ fn import_cycle(body: &str, expected: &[&str]) {
 )]
 fn read_from_another_module(target: &str, expected: &[&str]) {
     let helper = "lazy from pkg.eff import X\n\n\ndef run():\n    return X\n";
-    assert_eq!(reports(EFF, &[("pkg/helper.py", helper), ("pkg/target.py", target)]), expected);
+    assert_eq!(reports(EFF, &[("pkg/helper.py", helper), ("pkg/target.py", target)]), common::natives(expected));
 }
 
 const HELPER_REPORT: &str = "pkg/helper.py:1:26 SMP318 pkg.eff";
@@ -414,7 +416,7 @@ const HELPER_REPORT: &str = "pkg/helper.py:1:26 SMP318 pkg.eff";
     "import pkg.other\nlazy import pkg.eff\nprint(pkg.other.LOG)\n", &[DOTTED_SECOND] ; "other_submodule_loaded_before"
 )]
 fn dotted_import_read(target: &str, expected: &[&str]) {
-    assert_eq!(reports(EFF, &[("pkg/target.py", target)]), expected);
+    assert_eq!(reports(EFF, &[("pkg/target.py", target)]), common::natives(expected));
 }
 
 const DOTTED: &str = "pkg/target.py:1:13 SMP318 pkg.eff";
@@ -429,7 +431,7 @@ fn deeper_dotted_import_read(body: &str, expected: &[&str]) {
         ("pkg/sub/deep.py", EFF),
         ("pkg/target.py", &format!("lazy import pkg.sub.deep\n{body}")),
     ];
-    assert_eq!(reports("", &files), expected);
+    assert_eq!(reports("", &files), common::natives(expected));
 }
 
 // An alias or a from-import binds the submodule itself, whose first read loads it.

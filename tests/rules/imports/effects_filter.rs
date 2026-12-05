@@ -332,7 +332,6 @@ fn uncertain_lazy_import_is_opt_in(args: &[&str], expected: &[String]) {
         ("pkg/reg.py", "STATE = []\n\n\ndef install():\n    STATE.append(1)\n"),
     ]);
     let (_, stdout, _) = common::check(root.path(), &[&["--no-cache"], args].concat());
-    let expected: Vec<String> = expected.iter().map(|line| common::native(line)).collect();
     assert_eq!(common::reports(&stdout, "SMP319"), expected, "{stdout}");
 }
 
@@ -352,9 +351,10 @@ fn uncertain_lazy_import_leaves_a_line_side_effect_lazy_import_reports(codes: &s
         ("pkg/target.py", SUBCLASS),
     ];
     let reports = uncertain_of("", codes, &files);
-    let hook =
-        "`pkg.registry.Plugin.__init_subclass__` (subclass-hook at `pkg/target.py:4`; changes `pkg.registry.SEEN`)";
-    assert_eq!(reports.iter().filter(|report| report.contains(hook)).count(), usize::from(repeated), "{reports:?}");
+    let hook = common::native(
+        "`pkg.registry.Plugin.__init_subclass__` (subclass-hook at `pkg/target.py:4`; changes `pkg.registry.SEEN`)",
+    );
+    assert_eq!(reports.iter().filter(|report| report.contains(&hook)).count(), usize::from(repeated), "{reports:?}");
 }
 
 // Each item a report lists prints the entry that accepts it: pasted into the setting, that entry drops its item and no

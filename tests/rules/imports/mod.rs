@@ -305,19 +305,15 @@ fn lazy_diagnostics(root: &Path, codes: &str, args: &[&str]) -> Vec<serde_json::
     common::json(root, &[&["check", "--select", codes, "--output-format", "json"][..], args].concat())
 }
 
-// Each report of the selected rules as `row message`, where the row is that of the import it is on, with `/` between
-// path parts.
+// Each report of the selected rules as `row message`, where the row is that of the import it is on.
 fn lazy_rows(root: &Path, codes: &str, args: &[&str]) -> Vec<String> {
     lazy_diagnostics(root, codes, args)
         .iter()
-        .map(|diagnostic| {
-            format!("{} {}", diagnostic["location"]["row"], common::text(&diagnostic["message"]))
-                .replace(std::path::MAIN_SEPARATOR, "/")
-        })
+        .map(|diagnostic| format!("{} {}", diagnostic["location"]["row"], common::text(&diagnostic["message"])))
         .collect()
 }
 
-// Each report of the selected rules as `file:row:column-row:column message`, with `/` between path parts.
+// Each report of the selected rules as `file:row:column-row:column message`.
 fn printed_lazy_reports(root: &Path, codes: &str, args: &[&str]) -> Vec<String> {
     let diagnostics = lazy_diagnostics(root, codes, &[&every_tier(root), args].concat());
     let root = common::canonical(root);
@@ -329,7 +325,6 @@ fn printed_lazy_reports(root: &Path, codes: &str, args: &[&str]) -> Vec<String> 
             let message = common::text(&diagnostic["message"]);
             let (row, column, end_row, end_column) = (&start["row"], &start["column"], &end["row"], &end["column"]);
             format!("{}:{row}:{column}-{end_row}:{end_column} {message}", file.display())
-                .replace(std::path::MAIN_SEPARATOR, "/")
         })
         .collect()
 }
@@ -344,7 +339,7 @@ const AT_MAIN: &str = "pkg/main.py:1:13-1:23";
 const LAZY_MAIN: (&str, &str) = ("pkg/main.py", "lazy import pkg.target\n");
 
 fn deferred(at: &str, module: &str, effects: &str) -> String {
-    format!("{at} {}", common::deferred_message(module, effects))
+    common::native(&format!("{at} {}", common::deferred_message(module, effects)))
 }
 
 fn deferred_target(effects: &str) -> String {
@@ -359,7 +354,7 @@ fn uncertain_of(settings: &str, codes: &str, files: &[(&str, &str)]) -> Vec<Stri
 
 fn uncertain(at: &str, module: &str, effects: &str) -> String {
     let effects = items(effects).into_iter().map(with_detector).collect::<Vec<_>>().join("; ");
-    format!("{at} {}", common::uncertain_message(module, &effects))
+    common::native(&format!("{at} {}", common::uncertain_message(module, &effects)))
 }
 
 fn uncertain_target(effects: &str) -> String {
@@ -410,7 +405,7 @@ fn with_detector(item: &str) -> String {
 
 // A report of `order-dependent-lazy-import`, whose `lead` says what waits for its first use and what depends on it.
 fn order_dependent(at: &str, lead: &str, module: &str, entries: &str) -> String {
-    format!("{at} {lead}: {entries}; accept all with `ignore::SMP320:{module}`")
+    common::native(&format!("{at} {lead}: {entries}; accept all with `ignore::SMP320:{module}`"))
 }
 
 fn modules_target(modules: &[(&str, &str)], target: &str) -> Vec<String> {
