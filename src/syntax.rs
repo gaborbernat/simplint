@@ -1279,28 +1279,6 @@ pub(crate) const OPERATOR_DUNDERS: [(ast::Operator, [&str; 3]); 13] = [
 
 pub(crate) const COMPARISON_DUNDERS: [&str; 6] = ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"];
 
-// The methods of the builtin `list`, `dict` and `set` and of `deque` that change the container in place, sorted.
-pub(crate) const CONTAINER_MUTATORS: [&str; 18] = [
-    "add",
-    "append",
-    "appendleft",
-    "clear",
-    "difference_update",
-    "discard",
-    "extend",
-    "extendleft",
-    "insert",
-    "intersection_update",
-    "pop",
-    "popitem",
-    "remove",
-    "reverse",
-    "setdefault",
-    "sort",
-    "symmetric_difference_update",
-    "update",
-];
-
 // Whether a `with` statement enters `warnings.catch_warnings()`, which restores the warning filters on exit; `calls`
 // tells whether a callee is the named callable, which each caller resolves its own way.
 pub(crate) fn catches_warnings(items: &[ast::WithItem], calls: impl Fn(&Expr, &str) -> bool) -> bool {

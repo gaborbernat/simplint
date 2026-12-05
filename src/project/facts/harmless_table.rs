@@ -1,5 +1,4 @@
 use super::{HASH, INDEX, ITERATE, MAPPING, ORDER, Protocol, Side, TRUTH};
-use crate::syntax::CONTAINER_MUTATORS;
 
 // The dunder methods an entry runs on the positional argument at `from`, or with `..` on it and every one after it.
 macro_rules! on {
@@ -533,31 +532,75 @@ pub(super) fn reads_only(method: &str) -> bool {
 }
 
 pub(in crate::project) fn changes_its_receiver(method: &str) -> bool {
-    CONTAINER_MUTATORS.binary_search(&method).is_ok() || MUTATING_METHODS.binary_search(&method).is_ok()
+    receiver_change(method).is_some()
 }
 
-// The methods of builtin containers and values beyond `CONTAINER_MUTATORS` that change the object they are called on,
-// sorted.
-const MUTATING_METHODS: [&str; 19] = [
-    "__delattr__",
-    "__delitem__",
-    "__iadd__",
-    "__iand__",
-    "__ifloordiv__",
-    "__ilshift__",
-    "__imod__",
-    "__imul__",
-    "__ior__",
-    "__ipow__",
-    "__irshift__",
-    "__isub__",
-    "__itruediv__",
-    "__ixor__",
-    "__setattr__",
-    "__setitem__",
-    "move_to_end",
-    "popleft",
-    "rotate",
+pub(in crate::project) fn fills_its_receiver(method: &str) -> bool {
+    receiver_change(method).is_some_and(|change| change.fills)
+}
+
+pub(crate) fn changes_a_shared_row(method: &str) -> bool {
+    receiver_change(method).is_some_and(|change| change.shared_row)
+}
+
+fn receiver_change(method: &str) -> Option<ReceiverChange> {
+    RECEIVER_CHANGES.binary_search_by_key(&method, |&(name, _)| name).ok().map(|at| RECEIVER_CHANGES[at].1)
+}
+
+// What a method that changes the object it is called on does besides. `fills`: it puts its arguments in the object.
+// `shared_row`: `shared-mutable-repetition` counts it as changing an element of a repeated list, a set the released rule
+// keeps as it is.
+#[derive(Clone, Copy)]
+struct ReceiverChange {
+    fills: bool,
+    shared_row: bool,
+}
+
+const CHANGES: ReceiverChange = ReceiverChange { fills: false, shared_row: false };
+const FILLS: ReceiverChange = ReceiverChange { fills: true, shared_row: false };
+const ROW: ReceiverChange = ReceiverChange { fills: false, shared_row: true };
+const FILLS_ROW: ReceiverChange = ReceiverChange { fills: true, shared_row: true };
+
+// The methods of builtin containers, `deque` and `OrderedDict` and the dunder methods of any value that change the
+// object they are called on, sorted.
+const RECEIVER_CHANGES: [(&str, ReceiverChange); 37] = [
+    ("__delattr__", CHANGES),
+    ("__delitem__", CHANGES),
+    ("__iadd__", CHANGES),
+    ("__iand__", CHANGES),
+    ("__ifloordiv__", CHANGES),
+    ("__ilshift__", CHANGES),
+    ("__imod__", CHANGES),
+    ("__imul__", CHANGES),
+    ("__ior__", CHANGES),
+    ("__ipow__", CHANGES),
+    ("__irshift__", CHANGES),
+    ("__isub__", CHANGES),
+    ("__itruediv__", CHANGES),
+    ("__ixor__", CHANGES),
+    ("__setattr__", CHANGES),
+    ("__setitem__", FILLS),
+    ("add", FILLS_ROW),
+    ("append", FILLS_ROW),
+    ("appendleft", FILLS_ROW),
+    ("clear", ROW),
+    ("difference_update", ROW),
+    ("discard", ROW),
+    ("extend", FILLS_ROW),
+    ("extendleft", FILLS_ROW),
+    ("insert", FILLS_ROW),
+    ("intersection_update", ROW),
+    ("move_to_end", CHANGES),
+    ("pop", ROW),
+    ("popitem", ROW),
+    ("popleft", CHANGES),
+    ("remove", ROW),
+    ("reverse", ROW),
+    ("rotate", CHANGES),
+    ("setdefault", FILLS_ROW),
+    ("sort", ROW),
+    ("symmetric_difference_update", ROW),
+    ("update", FILLS_ROW),
 ];
 
 // The methods of the builtin containers, strings and numbers that only read the object, whatever its contents, and
@@ -640,9 +683,12 @@ mod tests {
     use ruff_python_ast as ast;
     use test_case::test_case;
 
-    use super::{ADD, HARMLESS_CALLABLES, HARMLESS_CONTEXT_MANAGERS, HARMLESS_METACLASSES, POW, Protocol, Side};
+    use super::{
+        ADD, HARMLESS_CALLABLES, HARMLESS_CONTEXT_MANAGERS, HARMLESS_METACLASSES, POW, Protocol, RECEIVER_CHANGES, Side,
+    };
 
     #[test_case(&HARMLESS_CALLABLES.map(|(name, _)| name) ; "callables")]
+    #[test_case(&RECEIVER_CHANGES.map(|(name, _)| name) ; "receiver_changes")]
     #[test_case(&HARMLESS_CONTEXT_MANAGERS ; "context_managers")]
     #[test_case(&HARMLESS_METACLASSES ; "metaclasses")]
     fn table_is_sorted_without_duplicates(table: &[&str]) {
