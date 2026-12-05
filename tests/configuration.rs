@@ -1584,13 +1584,13 @@ fn ty_config_project(ty_toml: &str, source: &str) -> TempDir {
     project(&[("pyproject.toml", LAZY_PYPROJECT), ("ty.toml", ty_toml), ("module.py", source)])
 }
 
-#[test_case(&[], "from-ty-toml", "ty's `environment.python` in `{root}/ty.toml`" ; "ty_config")]
+#[test_case(&[], "from-ty-toml", "ty's `environment.python` in `{ty_toml}`" ; "ty_config")]
 #[test_case(&["--python", "flagged"], "flagged", "`--python`" ; "flag")]
 fn show_settings_names_where_python_comes_from(args: &[&str], environment: &str, from: &str) {
     let root = project(&[("ty.toml", TY_TOML), ("module.py", "")]);
     common::python_environment(&root.path().join(environment), &[]);
     let stdout = check(root.path(), &[&["--show-settings"], args].concat()).1;
-    let from = from.replace("{root}", &root.path().display().to_string());
+    let from = from.replace("{ty_toml}", &root.path().join("ty.toml").display().to_string());
     let expected = format!("linter.imports.python = \"{}\" (from {from})", root.path().join(environment).display());
     assert_eq!(shown_setting(&stdout, "linter.imports.python = ", "\n"), expected);
 }

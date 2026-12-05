@@ -305,11 +305,15 @@ fn lazy_diagnostics(root: &Path, codes: &str, args: &[&str]) -> Vec<serde_json::
     common::json(root, &[&["check", "--select", codes, "--output-format", "json"][..], args].concat())
 }
 
-// Each report of the selected rules as `row message`, where the row is that of the import it is on.
+// Each report of the selected rules as `row message`, where the row is that of the import it is on, with `/` between
+// path parts.
 fn lazy_rows(root: &Path, codes: &str, args: &[&str]) -> Vec<String> {
     lazy_diagnostics(root, codes, args)
         .iter()
-        .map(|diagnostic| format!("{} {}", diagnostic["location"]["row"], common::text(&diagnostic["message"])))
+        .map(|diagnostic| {
+            format!("{} {}", diagnostic["location"]["row"], common::text(&diagnostic["message"]))
+                .replace(std::path::MAIN_SEPARATOR, "/")
+        })
         .collect()
 }
 

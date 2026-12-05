@@ -274,14 +274,14 @@ fn uncertain_lazy_import_lists_every_line_when_verbose() {
         .iter()
         .chain(["mutate_module"].iter())
         .zip(3..)
-        .map(|(callee, line)| format!("`pkg/target.py:{line}` call: calls `pkg.helper.{callee}`"))
+        .map(|(callee, line)| format!("`{}:{line}` call: calls `pkg.helper.{callee}`", common::native("pkg/target.py")))
         .collect();
     let every = every.join("; ");
     assert_eq!(
         (
-            stdout.contains(
+            stdout.contains(&common::native(
                 "`pkg.helper.mutate_module` (call, x2, first at `pkg/target.py:4`; changes `pkg.helper.STATE`)"
-            ),
+            )),
             stdout.contains("(+1 more)"),
             stderr.contains(&format!("SMP319 `pkg.target` while it loads: {every}"))
         ),
@@ -307,7 +307,8 @@ fn uncertain_lazy_import_words_every_family_when_verbose() {
     let every = "`pkg/target.py:4` decorator: decorates with `pkg.helper.register`; `pkg/target.py:9` decorator: \
                  decorates with `pkg.helper.register`; `pkg/target.py:14` subclass-hook: defining a subclass runs \
                  `pkg.helper.Hooked.__init_subclass__`; `pkg/target.py:19` method: reads `pkg.helper.Counter.size`";
-    assert!(stderr.contains(&format!("SMP319 `pkg.target` while it loads: {every}")), "{stdout}{stderr}");
+    let expected = format!("SMP319 `pkg.target` while it loads: {}", common::native(every));
+    assert!(stderr.contains(&expected), "{stdout}{stderr}");
 }
 
 #[test_case(&[], &[] ; "default")]
@@ -331,6 +332,7 @@ fn uncertain_lazy_import_is_opt_in(args: &[&str], expected: &[String]) {
         ("pkg/reg.py", "STATE = []\n\n\ndef install():\n    STATE.append(1)\n"),
     ]);
     let (_, stdout, _) = common::check(root.path(), &[&["--no-cache"], args].concat());
+    let expected: Vec<String> = expected.iter().map(|line| common::native(line)).collect();
     assert_eq!(common::reports(&stdout, "SMP319"), expected, "{stdout}");
 }
 

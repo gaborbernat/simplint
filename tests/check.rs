@@ -456,13 +456,13 @@ const INSTALLS: &[(&str, &str)] = &[
 ];
 fn registered() -> String {
     let effects = "`pkg/b.py:3` `ignore:atexit.register:process-call:pkg.b`: calls `atexit.register`";
-    format!("pkg/app/a.py:1:13: SMP318 {}", common::deferred_message("pkg.b", effects))
+    common::native(&format!("pkg/app/a.py:1:13: SMP318 {}", common::deferred_message("pkg.b", effects)))
 }
 
 fn installed() -> String {
     let effects = "`pkg.reg.install` (call at `pkg/b.py:3`; changes `pkg.reg.STATE`) \
                    `ignore:pkg.reg.install:unsafe-function-call:pkg.b`";
-    format!("pkg/app/a.py:1:13: SMP319 {}", common::uncertain_message("pkg.b", effects))
+    common::native(&format!("pkg/app/a.py:1:13: SMP319 {}", common::uncertain_message("pkg.b", effects)))
 }
 
 const PROJECT_DECORATOR: &[(&str, &str)] = &[
@@ -484,7 +484,11 @@ const STDIN: [&str; 3] = ["--stdin-filename", "pkg/app/a.py", "-"];
 // What the run reports for `pkg/app/a.py`, which standard input stands for when `args` reads it.
 fn importer_reports(root: &std::path::Path, args: &[&str]) -> Vec<String> {
     let stdout = check_with_stdin(root, &[&["--no-cache", "--select", "SMP318,SMP319"], args].concat(), IMPORTER.1).1;
-    stdout.lines().filter(|line| line.starts_with("pkg/app/a.py:")).map(str::to_owned).collect()
+    // Standard input's file shows as given, another with native separators, which a path compares alike.
+    let importer = std::path::Path::new(IMPORTER.0);
+    let of_importer =
+        |line: &&str| line.split_once(':').is_some_and(|(file, _)| std::path::Path::new(file) == importer);
+    stdout.lines().filter(of_importer).map(str::to_owned).collect()
 }
 
 // A run reads the project modules a named file's lazy imports reach, so the file gets the reports of the whole tree.
@@ -515,7 +519,8 @@ fn stdin_gets_the_lazy_reports_of_the_file_it_stands_for() {
     let root = lazy_project("", REGISTERS);
     let args = ["--no-cache", "--select", "SMP318", "--stdin-filename", "pkg/app/a.py", "-"];
     let stdout = check_with_stdin(root.path(), &args, IMPORTER.1).1;
-    assert_eq!(stdout, format!("{}\nFound 1 error.\n", registered()));
+    let shown_as_given = registered().replacen(&common::native(IMPORTER.0), IMPORTER.0, 1);
+    assert_eq!(stdout, format!("{shown_as_given}\nFound 1 error.\n"));
 }
 
 // A reached module that cannot be read stays out of the index, as in a run of the whole tree.

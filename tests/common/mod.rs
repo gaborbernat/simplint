@@ -300,7 +300,7 @@ fn lint_fixture(rule: &str, fixture: &str, target_version: &str) -> String {
             "{fixture}: {code} advertises an always-available fix but offered none for {message}"
         );
         let message = match code {
-            "SMP308" | "SMP318" | "SMP903" => message.replace(std::path::MAIN_SEPARATOR, "/"),
+            "SMP308" | "SMP318" | "SMP319" | "SMP903" => message.replace(std::path::MAIN_SEPARATOR, "/"),
             _ => message.to_owned(),
         };
         writeln!(output, "{}:{} {code} {message}{fix}", location["row"], location["column"]).expect("write");
