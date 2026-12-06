@@ -1,5 +1,117 @@
 # Changelog
 
+## 0.15.0 (2026-12-06)
+
+<a name="release-0-15-0"></a>
+
+<a name="release-0-15-0-added"></a>
+
+### Added
+
+- [`side-effect-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/side_effect_lazy_import.md)
+  (SMP318),
+  [`missing-lazy-module`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/missing_lazy_module.md)
+  (SMP314) and
+  [`up-type-checking-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/up_type_checking_lazy_import.md)
+  (SMP306) read installed packages: the imported module and its packages' `__init__.py`, from `site-packages` or an
+  editable install. `--python`, `imports.python` or ty's `environment.python` name the environment, else simplint looks
+  where ty does, as
+  [the `python` setting](https://simplint.readthedocs.io/en/latest/configuration/rule-settings.html#python) lists.
+  `--show-settings` prints `linter.imports.python`, with where it came from, and `linter.imports.python_environment`
+  ([#202](https://github.com/gaborbernat/simplint/pull/202)) by [@gaborbernat](https://github.com/gaborbernat).
+- New rule
+  [`order-dependent-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/order_dependent_lazy_import.md)
+  (SMP320) reports a lazy import when the module's code depends on when it loads: it calls `exec` or `__subclasses__()`,
+  defines `__del__`, reads `sys.modules` or `globals()`, sets `builtins.__import__` or calls `os.chroot`. It also
+  reports a package's lazy import of a submodule the package rebinds, reads or deletes, and a lazy import of an outside
+  module whose `ImportError` a `try` of the run expects. `imports.filter-lazy-effects` matches the importing module, or
+  the module the report names ([#202](https://github.com/gaborbernat/simplint/pull/202)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+- simplint reads Ruff's `lint.flake8-tidy-imports.ban-lazy` and matches it as Ruff's TID254 does.
+  [`missing-lazy-module`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/missing_lazy_module.md)
+  (SMP314) and
+  [`up-type-checking-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/up_type_checking_lazy_import.md)
+  (SMP306) never make a module it names lazy.
+  [`side-effect-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/side_effect_lazy_import.md)
+  (SMP318) and
+  [`uncertain-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/uncertain_lazy_import.md)
+  (SMP319) leave a lazy import of such a module to TID254 when Ruff selects it
+  ([#202](https://github.com/gaborbernat/simplint/pull/202)) by [@gaborbernat](https://github.com/gaborbernat).
+- New rule
+  [`side-effect-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/side_effect_lazy_import.md)
+  (SMP318) reports a lazy import of a module whose load changes shared state, as writing another module's attribute or
+  registering an `atexit` handler, runs code simplint cannot follow, or raises an exception nothing catches. A run that
+  names files also reads the project modules their lazy imports reach. `imports.filter-lazy-effects` takes ordered
+  `action:subject:kind:module` entries, the last match deciding, and each report prints the entries that accept it
+  ([#202](https://github.com/gaborbernat/simplint/pull/202)) by [@gaborbernat](https://github.com/gaborbernat).
+- New opt-in rule
+  [`uncertain-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/uncertain_lazy_import.md)
+  (SMP319) reports a lazy import of a project module whose load calls, decorates with, or runs through a base's
+  `__init_subclass__` or metaclass code of another project module, or runs a method of a module-level instance, since
+  that code then waits for the first use. `imports.filter-lazy-effects` applies as for SMP318 and selects by tier:
+  `unsafe` code, which makes a change that outlives the call, reports by default; `unproven` and `unknown` code, read
+  without proof or not readable, do not ([#202](https://github.com/gaborbernat/simplint/pull/202)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-0-15-0-changes"></a>
+
+### Changes
+
+- [`missing-lazy-module`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/missing_lazy_module.md)
+  (SMP314) does not propose an import that
+  [`side-effect-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/side_effect_lazy_import.md)
+  (SMP318) or
+  [`order-dependent-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/order_dependent_lazy_import.md)
+  (SMP320) would report, whether or not either is selected, and
+  [`up-type-checking-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/up_type_checking_lazy_import.md)
+  (SMP306) reports such an import without a fix. `imports.filter-lazy-effects` decides which modules count, so a module
+  whose every effect it ignores may be made lazy ([#202](https://github.com/gaborbernat/simplint/pull/202)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+- [`undocumented-public-api`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/docstrings/undocumented_public_api.md)
+  (SMP903) reports on a project whose kind simplint detected suggest setting `project-kind = "application"`, since an
+  installable application otherwise counts as a library and gets its functions reported
+  ([#201](https://github.com/gaborbernat/simplint/pull/201)) by [@gaborbernat](https://github.com/gaborbernat).
+- [`shared-mutable-repetition`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/logic/shared_mutable_repetition.md)
+  (SMP539) also reports a repeated element changed through `popleft`, `rotate` or `move_to_end`, as in
+  `queues = [deque()] * 3` followed by `queues[0].rotate(1)` ([#202](https://github.com/gaborbernat/simplint/pull/202))
+  by [@gaborbernat](https://github.com/gaborbernat).
+- [`up-type-checking-lazy-import`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/up_type_checking_lazy_import.md)
+  (SMP306) now reports an `if TYPE_CHECKING:` guard that takes the constant from `typing_extensions`, under any alias,
+  as it does one from `typing` ([#202](https://github.com/gaborbernat/simplint/pull/202)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-0-15-0-fixed"></a>
+
+### Fixed
+
+- A class with a generic base, such as `class IniLoader(Loader[str])`, now inherits from that base in the project's
+  class graph instead of losing it.
+  [`missing-override`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/classes/missing_override.md)
+  (SMP710) now reports methods that override such a base, and
+  [`long-tuple-return`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/logic/long_tuple_return.md)
+  (SMP528) leaves them alone, since the base sets the return shape. The same graph decides which classes are exceptions
+  ([`error-message-matching`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/logic/error_message_matching.md)
+  SMP507,
+  [`indistinct-error-class`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/classes/indistinct_error_class.md)
+  SMP704,
+  [`exception-init-args`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/classes/exception_init_args.md)
+  SMP705), enums
+  ([`test-only-parameter`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/api/test_only_parameter.md)
+  SMP410) and Hatch hooks
+  ([`unused-definition`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/api/unused_definition.md)
+  SMP409), and which methods a public subclass exposes from a private base
+  ([`undocumented-public-api`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/docstrings/undocumented_public_api.md)
+  SMP903 and the other public API rules) ([#202](https://github.com/gaborbernat/simplint/pull/202)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+- [`unused-dependency`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/unused_dependency.md)
+  (SMP313) and
+  [`undeclared-dependency`](https://github.com/gaborbernat/simplint/blob/0.15.0/src/rules/imports/undeclared_dependency.md)
+  (SMP312) read the modules each requirement installs from the project's environment, the one `imports.python` names or
+  else the one found as ty finds it. A distribution whose import name differs from its own, such as `node-semver`
+  installing `nodesemver`, no longer reports as unused. Without an environment, matching a distribution name to an
+  import ignores underscores ([#200](https://github.com/gaborbernat/simplint/pull/200)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
 ## 0.14.9 (2026-12-03)
 
 <a name="release-0-14-9"></a>
