@@ -1,9 +1,11 @@
 mod api;
 mod environment;
 mod file;
+mod lazy_effects;
 mod metadata;
 mod options;
 mod pytest;
+mod python;
 mod schema;
 
 use std::collections::BTreeMap;
@@ -25,8 +27,13 @@ use serde::Deserialize;
 
 pub use api::{ApiScope, DocstringStyle, ModuleRole, ProjectKind};
 pub use file::{FileSettings, FromRuff};
+pub use lazy_effects::{LazyFilter, LazyFilterEntry};
 pub use options::{Configuration, Overrides, RunOptions, SimplintOptions, Source, ruff_selector};
 pub use schema::config_schema;
+
+pub(crate) use options::ImportsOptions;
+use python::tool_ty_python;
+pub(crate) use python::{Located, Python, PythonOption, Setting};
 
 use crate::lint::registry::{Rule, RuleSet};
 use crate::settings::metadata::{
@@ -314,23 +321,6 @@ impl Settings {
         let pyproject = metadata.map(|(_, table)| table);
         // Its `setup.py` and the packages next to it belong to the metadata's project, which may sit above `root`.
         let project_dir = metadata.and_then(|(path, _)| path.parent()).unwrap_or(root);
-        let (metadata_path, mut metadata, build) = match metadata {
-            Some((path, table)) => {
-                let hatch_file = path.with_file_name("hatch.toml");
-                let build = BuildConfiguration::of(
-                    table,
-                    hatch_file.is_file().then(|| optional(&hatch_file, read_table)).flatten().as_ref(),
-                );
-                let project: ProjectFile =
-                    table.clone().try_into().with_context(|| format!("Failed to parse {}", path.display()))?;
-                let mut metadata =
-                    ProjectMetadata::of(project.project, &project.dependency_groups, &[project_dir, root]);
-                metadata.add_tool_references(table);
-                metadata.native = build.native;
-                (Some(path), metadata, build)
-            }
-            None => (None, ProjectMetadata::default(), BuildConfiguration::default()),
-        };
         let path = configuration.map(|(path, _)| path);
         let configuration = match configuration {
             Some((path, table)) => {
@@ -340,7 +330,35 @@ impl Settings {
             }
             None => Configuration::default(),
         };
-        let configuration = overrides.transform(configuration);
+        let mut configuration = overrides.transform(configuration);
+        // Without a `python` setting the project finds its environment the way ty does, which an `--isolated` run,
+        // reading no configuration, leaves out: the environment variables and directories ty would look at are
+        // configuration too, so only a path the command line names finds one.
+        if configuration.project.python.is_none() && !isolated {
+            let pyproject = metadata.and_then(|(path, table)| Some((path.to_path_buf(), tool_ty_python(table)?)));
+            configuration.project.python = Some(Python::Discover { project_dir: project_dir.to_path_buf(), pyproject });
+        }
+        let (metadata_path, mut metadata, build) = match metadata {
+            Some((path, table)) => {
+                let hatch_file = path.with_file_name("hatch.toml");
+                let build = BuildConfiguration::of(
+                    table,
+                    hatch_file.is_file().then(|| optional(&hatch_file, read_table)).flatten().as_ref(),
+                );
+                let project: ProjectFile =
+                    table.clone().try_into().with_context(|| format!("Failed to parse {}", path.display()))?;
+                let mut metadata = ProjectMetadata::of(
+                    project.project,
+                    &project.dependency_groups,
+                    configuration.project.python.as_ref(),
+                    root,
+                );
+                metadata.add_tool_references(table);
+                metadata.native = build.native;
+                (Some(path), metadata, build)
+            }
+            None => (None, ProjectMetadata::default(), BuildConfiguration::default()),
+        };
         let pytest = PytestConfig::of(&[root, project_dir], pyproject);
         metadata.entry_points.extend(pytest.plugins.iter().cloned());
         let coverage = pyproject
@@ -643,6 +661,8 @@ pub struct Knobs {
     pub(crate) module_attributes: Vec<String>,
     pub(crate) module_attribute_scope: Vec<String>,
     pub(crate) require_lazy_modules: bool,
+    pub(crate) filter_lazy_effects: LazyFilter,
+    pub(crate) python: Python,
     pub(crate) max_helper_statements: usize,
     pub(crate) max_caller_statements: usize,
     pub(crate) max_tuple_elements: usize,
@@ -654,7 +674,7 @@ pub struct Knobs {
 
 impl Knobs {
     fn resolve(options: ProjectOptions) -> Self {
-        let ProjectOptions { max_paragraph_words, naming, imports, logic, classes, .. } = options;
+        let ProjectOptions { max_paragraph_words, naming, imports, python, logic, classes, .. } = options;
         Self {
             max_paragraph_words: max_paragraph_words.unwrap_or(100),
             keep_names: naming.keep_names.unwrap_or_default(),
@@ -667,6 +687,8 @@ impl Knobs {
             module_attributes: imports.module_attributes.unwrap_or_default(),
             module_attribute_scope: imports.module_attribute_scope.unwrap_or_else(|| vec!["project".to_owned()]),
             require_lazy_modules: imports.require_lazy_modules.unwrap_or_default(),
+            filter_lazy_effects: LazyFilter::new(imports.filter_lazy_effects.unwrap_or_default()),
+            python: python.unwrap_or(Python::Off),
             max_helper_statements: logic.max_helper_statements.unwrap_or(3),
             max_caller_statements: logic.max_caller_statements.unwrap_or(20),
             max_tuple_elements: logic.max_tuple_elements.unwrap_or(2),
@@ -733,6 +755,12 @@ mod tests {
             ("imports.module-attributes", serde_json::json!(knobs.module_attributes)),
             ("imports.module-attribute-scope", serde_json::json!(knobs.module_attribute_scope)),
             ("imports.require-lazy-modules", serde_json::json!(knobs.require_lazy_modules)),
+            (
+                "imports.filter-lazy-effects",
+                serde_json::json!(
+                    knobs.filter_lazy_effects.entries().iter().map(ToString::to_string).collect::<Vec<_>>()
+                ),
+            ),
             ("logic.max-helper-statements", serde_json::json!(knobs.max_helper_statements)),
             ("logic.max-caller-statements", serde_json::json!(knobs.max_caller_statements)),
             ("logic.max-tuple-elements", serde_json::json!(knobs.max_tuple_elements)),

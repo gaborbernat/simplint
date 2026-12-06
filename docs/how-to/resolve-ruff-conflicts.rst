@@ -90,3 +90,9 @@ Things to know when resolving a conflict:
     never reads but another module imports. Ruff's safe fix deletes that import, while
     :doc:`missing-from-all </rules/SMP401>` reports it and lists the name in ``__all__``. The run does not stop for it,
     and the rule page names how to keep Ruff's fix from breaking the importer.
+
+    Ruff's ``lint.flake8-tidy-imports.require-lazy`` can name a module that changes shared state while it loads.
+    `lazy-import-mismatch <https://docs.astral.sh/ruff/rules/lazy-import-mismatch/>`__ (TID254) then asks for a lazy
+    import of it, and :doc:`side-effect-lazy-import </rules/SMP318>` reports that lazy import. If the effects may wait
+    for the first use, add the entry the report ends with to simplint's ``imports.filter-lazy-effects``. Otherwise
+    drop it from ``require-lazy`` so it stays eager.

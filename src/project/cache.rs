@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime};
 use anyhow::Result;
 use filetime::FileTime;
 use log::error;
+use rkyv::api::high::{HighDeserializer, HighSerializer, HighValidator};
+use rkyv::ser::allocator::ArenaHandle;
 use rkyv::util::AlignedVec;
 use ruff_cache::{CacheKey, CacheKeyHasher};
 use tempfile::NamedTempFile;
@@ -193,10 +195,38 @@ fn holds_only_cache_files(directory: &Path) -> bool {
 }
 
 pub fn documentation_file(ruff_cache_dir: &Path, project_root: &Path) -> PathBuf {
+    keyed_file(ruff_cache_dir, "documentation", project_root)
+}
+
+// The file a run keeps its record of `what` in, one for each `key`.
+pub fn keyed_file(ruff_cache_dir: &Path, what: &str, key: &(impl CacheKey + ?Sized)) -> PathBuf {
     let mut hasher = CacheKeyHasher::new();
-    "documentation".cache_key(&mut hasher);
-    project_root.cache_key(&mut hasher);
+    what.cache_key(&mut hasher);
+    key.cache_key(&mut hasher);
     build_directory(ruff_cache_dir).join(hasher.finish().to_string())
+}
+
+// The record a run stored in `file`; a missing or damaged one is none, which only costs working it out again.
+pub fn load<T>(file: &Path) -> Option<T>
+where
+    T: rkyv::Archive,
+    T::Archived: for<'a> rkyv::bytecheck::CheckBytes<HighValidator<'a, rkyv::rancor::Error>>
+        + rkyv::Deserialize<T, HighDeserializer<rkyv::rancor::Error>>,
+{
+    rkyv::from_bytes::<T, rkyv::rancor::Error>(&read_aligned(file).ok()?).ok()
+}
+
+// Stores `record` in `file`, the record of `what`; a failed write only costs working it out again on the next run.
+pub fn store<T>(file: &Path, record: &T, what: &str)
+where
+    T: for<'a> rkyv::Serialize<HighSerializer<AlignedVec, ArenaHandle<'a>, rkyv::rancor::Error>>,
+{
+    let written = rkyv::to_bytes::<rkyv::rancor::Error>(record)
+        .map_err(anyhow::Error::from)
+        .and_then(|bytes| write_atomically(file, &bytes));
+    if let Err(error) = written {
+        error!("Failed to write the {what} cache {}: {error:?}", file.display());
+    }
 }
 
 // Readers must see a complete archive even if another process is writing. The first write can precede package cache

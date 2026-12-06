@@ -141,7 +141,7 @@ fn package_outside_the_source_roots_resolves_from_its_parent() {
     ; "sync_module_without_an_async_twin"
 )]
 fn repeats_are_compared_within_one_project(files: &[(&str, &str)], expected: &[&str]) {
-    assert_eq!(duplicate_code_reports(files), expected);
+    assert_eq!(duplicate_code_reports(files), common::natives(expected));
 }
 
 #[test_case("conf.py", "" ; "sphinx_conf")]
@@ -156,7 +156,7 @@ fn each_project_marker_makes_a_nested_test_project(marker: &str, content: &str) 
             ("roots/test-a/other.py", REPEATED),
             (&format!("roots/test-a/{marker}"), content),
         ]),
-        ["roots/test-a/other.py", "roots/test-a/parser.py"]
+        common::natives(&["roots/test-a/other.py", "roots/test-a/parser.py"])
     );
 }
 
@@ -190,7 +190,7 @@ fn statements_nested_differently_are_not_repeats(first: &str, second: &str, repo
 fn unmarked_test_directory_is_the_main_project() {
     assert_eq!(
         duplicate_code_reports(&[("pkg/parser.py", REPEATED), ("roots/test-a/parser.py", REPEATED)]),
-        ["pkg/parser.py", "roots/test-a/parser.py"]
+        common::natives(&["pkg/parser.py", "roots/test-a/parser.py"])
     );
 }
 
@@ -233,6 +233,5 @@ fn name_reached_only_from_another_project_is_unused(first: &str, second: &str, e
     ]);
     let stdout = check(root.path(), &["--select", "SMP409"]).1;
     let reported = common::reports(&stdout, "SMP409");
-    let expected: Vec<String> = expected.iter().map(|line| common::native(line)).collect();
-    assert_eq!(reported, expected.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(reported, common::natives(expected));
 }

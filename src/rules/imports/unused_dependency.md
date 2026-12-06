@@ -37,10 +37,11 @@ included, and matches them to the requirements the way [`undeclared-dependency`]
 the start of `__init__.py` in the first configured top-level package. Without that file in the run, there is nowhere to
 report the requirement.
 
-Review each finding before removing the requirement. Without an installed environment, a distribution whose import name
-shares nothing with its own, such as `bs4` for `beautifulsoup4`, can go unmatched. A project might also invoke a
-dependency as a command or load it from a compiled extension. A suppression at the report can record why the requirement
-stays.
+Review each finding before removing the requirement. Without an installed
+[environment](https://simplint.readthedocs.io/en/latest/configuration/rule-settings.html#python), a distribution whose
+import name shares nothing with its own, such as `bs4` for `beautifulsoup4`, can go unmatched. A project might also
+invoke a dependency as a command or load it from a compiled extension. A suppression at the report can record why the
+requirement stays.
 
 ### Exceptions
 

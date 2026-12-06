@@ -12,7 +12,11 @@ use super::check::Plumbing;
 use super::files::{ProjectInputs, RunFile, WorkerParse};
 use crate::lint::{Linter, parse_source};
 use crate::project::cache::FileKey;
-use crate::project::{DocReferences, External, FileFacts, ImportResolver, IndexInputs, Parts, Project, SearchRoots};
+use crate::project::environment::Environment;
+use crate::project::installed::InstalledModules;
+use crate::project::{
+    Deferral, DocReferences, External, FileFacts, ImportResolver, IndexInputs, Parts, Project, SearchRoots,
+};
 use crate::run::cache::Cache;
 use crate::syntax::identifier_words;
 
@@ -27,6 +31,7 @@ pub(super) struct DiscoveredFile<'a> {
 pub(super) fn index_and_lint<'f, T: Send>(
     files: &'f [RunFile<'f>],
     (parts, project, startup): (Parts, &ProjectInputs, &[String]),
+    installed: &InstalledModules,
     roots: &SearchRoots,
     mut facts: Vec<Option<FileFacts>>,
     docs: &DocReferences,
@@ -36,6 +41,7 @@ pub(super) fn index_and_lint<'f, T: Send>(
     work: &(dyn Fn(&DiscoveredFile) -> T + Sync),
 ) -> Result<Vec<Vec<T>>> {
     let start = Instant::now();
+    let source = |path: &Path| plumbing.overlay.source(path).ok();
     let inputs = IndexInputs {
         entry_points: &project.entry_points,
         build_hooks: &project.build_hooks,
@@ -49,12 +55,19 @@ pub(super) fn index_and_lint<'f, T: Send>(
         duplicate_statements: project.duplicate_statements,
         probed: project.probed,
         external,
+        installed,
+        source: &source,
+        parts,
     };
     let mut imports = ImportResolver::new(
         plumbing.cwd,
         roots,
         project.entry_points.iter().map(|(root, _)| root.as_path()),
         project.coverage_paths.iter().map(|(root, directory)| (root.as_path(), directory.as_path())),
+        project
+            .environments
+            .iter()
+            .map(|(root, environment)| (root.as_path(), environment.as_deref().map(Environment::site_packages))),
     )?;
     let paths: Vec<&Path> = files.iter().map(|file| file.absolute.as_path()).collect();
     let indexed = index_project(&paths, &facts, &mut imports, &inputs);
@@ -219,6 +232,7 @@ pub(super) fn file_facts(
         None => parts,
     };
     let source = overlay.source(file.path).ok()?;
+    let deferral = if cache.is_some() { Deferral::of(&source) } else { Deferral::default() };
     let facts = if retain && cache.is_some_and(|(_, key)| source.len() as u64 <= key.length) {
         let parsed = parse_source(&source, file.settings.from_ruff.target_version);
         let facts = if parsed.has_valid_syntax() {
@@ -237,7 +251,7 @@ pub(super) fn file_facts(
         FileFacts::collect(file.path, &source, module_path, importable, parts)?
     };
     if let Some((cache, key)) = cache {
-        cache.set_facts(file.path, key, &facts);
+        cache.set_facts(file.path, key, &facts, deferral);
     }
     Some(facts)
 }

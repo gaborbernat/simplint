@@ -8,8 +8,8 @@ use tempfile::TempDir;
 use test_case::test_case;
 
 use common::{
-    CLEAN_MODULE, COMPARED, PASSED, RUFF_PLR2004, UNPARSED, check, check_in, empty_project, fix_unsafe, make_read_only,
-    project, quoted, read, simplint, simplint_with,
+    CLEAN_MODULE, COMPARED, LAZY_PYPROJECT, PASSED, RUFF_PLR2004, UNPARSED, check, check_in, empty_project, fix_unsafe,
+    make_read_only, project, quoted, read, simplint, simplint_with,
 };
 
 #[test]
@@ -851,22 +851,15 @@ fn warm_run_warns_again_about_a_file_that_does_not_parse(flags: &[&str]) {
     assert_eq!((&first, &warm, warm.2.as_str()), (&fresh, &fresh, UNPARSED));
 }
 
-// Rebuilding the index after another file changes must preserve the parse warning.
-#[test]
-fn file_that_does_not_parse_has_no_cached_facts() {
+// Rebuilding the index after another file changes must preserve the parse warning, and a file that parses again is
+// checked again.
+#[test_case("module.py" ; "file_that_does_not_parse_has_no_cached_facts")]
+#[test_case("broken.py" ; "file_that_parses_again_is_checked_again")]
+fn warm_run_after_a_change_matches_a_fresh_run(changed: &str) {
     let root = project(&[("module.py", "x = 1\n"), ("broken.py", "def broken(:\n")]);
     let args = ["--select", "SMP101"];
     check(root.path(), &args);
-    write_file(root.path(), "module.py", "y = 2\n");
-    assert_eq!(check(root.path(), &args), fresh_run(root.path(), &args));
-}
-
-#[test]
-fn file_that_parses_again_is_checked_again() {
-    let root = project(&[("module.py", "x = 1\n"), ("broken.py", "def broken(:\n")]);
-    let args = ["--select", "SMP101"];
-    check(root.path(), &args);
-    write_file(root.path(), "broken.py", "y = 2\n");
+    write_file(root.path(), changed, "y = 2\n");
     assert_eq!(check(root.path(), &args), fresh_run(root.path(), &args));
 }
 
@@ -1260,6 +1253,15 @@ fn private_import_is_checked_again_once_its_linked_source_is_deleted() {
     ],
     "SMP903" ; "undocumented_public_api"
 )]
+#[test_case(
+    &[
+        ("pyproject.toml", "[project]\nname = \"x\"\nrequires-python = \">=3.15\"\n\n[tool.ruff]\n"),
+        ("app/__init__.py", ""),
+        ("app/compat.py", "try:\n    import numpy\nexcept ImportError:\n    numpy = None\n"),
+        ("app/target.py", "lazy import numpy\n\n\ndef use():\n    return numpy\n"),
+    ],
+    "SMP320" ; "order_dependent_lazy_import"
+)]
 fn cached_report_names_the_paths_of_the_directory_it_runs_in(files: &[(&str, &str)], select: &str) {
     let root = project(files);
     let run = |dir: &Path, extra: &[&str]| {
@@ -1395,4 +1397,85 @@ fn file_whose_name_is_not_utf8_is_reported_on_a_warm_run() {
     let first = check(root.path(), &["--select", "SMP101"]);
     let second = check(root.path(), &["--select", "SMP101"]);
     assert_eq!((first.0, &first, first.1.contains("Single-letter name")), (1, &second, true));
+}
+
+// A run that finds modules its lazy imports reach stores the facts it collected before it reads them, so a cache it
+// cannot write fails the run there.
+#[cfg(unix)]
+#[test]
+fn cache_that_cannot_be_written_fails_a_run_that_reaches_more_modules() {
+    let root = project(&[
+        ("pyproject.toml", LAZY_PYPROJECT),
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "lazy import pkg.b\n"),
+        ("pkg/b.py", "import atexit\n\natexit.register(print)\n"),
+    ]);
+    check(root.path(), &["--select", "SMP318", "pkg/a.py"]);
+    let directory = cache_dir(root.path());
+    common::set_mode(&directory, 0o555);
+    fs::write(root.path().join("pkg/a.py"), "lazy import pkg.b\n\nx = 1\n").expect("write");
+
+    let (code, _, stderr) = check(root.path(), &["--select", "SMP318", "pkg/a.py"]);
+
+    common::set_mode(&directory, 0o755);
+    assert_eq!((code, stderr.contains("temporary file")), (2, true), "{stderr}");
+}
+
+// Runs of two packages share the cache directory: one defers an installed module and the other none, so each reads
+// something else from the environment. Neither evicts what the other read, and a repeated run is served from the cache.
+#[test]
+fn runs_reading_different_installed_modules_keep_each_others_index() {
+    let root = project(&[
+        ("pyproject.toml", LAZY_PYPROJECT),
+        ("pkg/__init__.py", ""),
+        ("pkg/main.py", "lazy import six\n\n\ndef use():\n    return six\n"),
+        ("tools/__init__.py", ""),
+        ("tools/main.py", "lazy import tools.quiet\n\n\ndef use():\n    return tools.quiet\n"),
+        ("tools/quiet.py", "VALUE = 1\n"),
+    ]);
+    common::python_environment(&root.path().join(".venv"), &[("six.py", "import sys\n\nsys.modules[\"x\"] = sys\n")]);
+    let indexed = |path: &str| check(root.path(), &["--select", "SMP318", "-v", path]).2.contains("Indexed ");
+    let runs = [indexed("pkg"), indexed("pkg"), indexed("tools"), indexed("tools"), indexed("pkg")];
+    assert_eq!(runs, [true, false, true, false, false]);
+}
+
+// A repeated run of one file tries the modules the last run reached and, with its cached results holding, skips the
+// walk. A module created since, which the last run looked for, is found, as an uncached run finds it.
+#[test]
+fn repeated_run_of_a_lazy_importer_finds_a_module_created_since() {
+    let root = project(&[
+        ("pyproject.toml", LAZY_PYPROJECT),
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "lazy import pkg.b\nlazy import pkg.c\n\n\ndef use():\n    return pkg.b, pkg.c\n"),
+        ("pkg/b.py", "VALUE = 1\n"),
+    ]);
+    let run = || check(root.path(), &["--select", "SMP318", "-v", "pkg/a.py"]);
+    let walked = |run: &(i32, String, String)| run.2.contains("modules the lazy imports reach");
+    let (first, second) = (run(), run());
+    fs::write(root.path().join("pkg/c.py"), "import os\n\nos.environ[\"X\"] = \"1\"\n").expect("write");
+    let uncached = check(root.path(), &["--no-cache", "--select", "SMP318", "pkg/a.py"]);
+    let third = run();
+    assert_eq!(
+        (walked(&first), walked(&second), (first.0, second.0), walked(&third), (third.0, third.1)),
+        (true, false, (0, 0), true, (1, uncached.1))
+    );
+}
+
+// A run of one file reads the modules its lazy imports reach without linting them, which leaves nothing cached that a
+// later run of the whole tree, or of the file again, would report differently.
+#[test]
+fn run_of_a_lazy_importer_leaves_the_cache_as_the_whole_tree_would() {
+    let root = project(&[
+        ("pyproject.toml", LAZY_PYPROJECT),
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "lazy import pkg.b\n\n\ndef use():\n    return pkg.b\n"),
+        ("pkg/b.py", "import atexit\n\natexit.register(print)\nlazy import pkg.c\n"),
+        ("pkg/c.py", "import os\n\nos.environ[\"X\"] = \"1\"\n"),
+    ]);
+    let select = ["--select", "SMP318,SMP319"];
+    let uncached = |named: &str| check(root.path(), &[&["--no-cache", named], &select[..]].concat());
+    let (whole, single) = (uncached("."), uncached("pkg/a.py"));
+    let cached = |named: &str| check(root.path(), &[&[named], &select[..]].concat());
+    let runs = [cached("pkg/a.py"), cached("."), cached("pkg/a.py"), cached(".")];
+    assert_eq!(runs, [single.clone(), whole.clone(), single, whole]);
 }

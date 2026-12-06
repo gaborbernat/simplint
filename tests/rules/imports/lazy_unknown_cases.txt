@@ -1,0 +1,1704 @@
+=== noise/class_with_an_abstract_base_checked_against
+reports SMP319:unknown-method-call; by default nothing
+--- pkg/response.py
+from collections.abc import Mapping
+
+SEEN = []
+
+
+class Response(Mapping[str, str]):
+    def __getitem__(self, key: str) -> str:
+        return key
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+    @classmethod
+    def __subclasshook__(cls, other):
+        SEEN.append(other)
+        return NotImplemented
+--- pkg/target.py
+from pkg.response import Response
+
+IS_RESPONSE = isinstance({}, Response)
+=== noise/class_with_a_library_base_in_a_type_expression
+reports SMP319:unknown-method-call; by default nothing
+--- pkg/response.py
+import logging
+
+
+class Handler(logging.Handler):
+    pass
+--- pkg/target.py
+from pkg.response import Handler
+
+Option = str | Handler
+=== noise/final_string_from_a_compiled_module
+reports SMP319:unknown-function-call; by default nothing
+--- pkg/_native.pyi
+def version() -> str: ...
+--- pkg/target.py
+from typing import Final
+
+from pkg._native import version as native_version
+
+version: Final[str] = native_version()
+version_tuple: Final[tuple[int | str, ...]] = tuple(
+    int(part) if part.isdigit() else part for part in version.split(".")
+)
+=== noise/object_annotation_from_a_project_function
+reports SMP319:unknown-object; by default nothing
+--- pkg/native.py
+def native_version():
+    return "1.2"
+--- pkg/target.py
+from pkg.native import native_version
+
+version: object = native_version()
+parts = [part.upper() for part in version.split(".")]
+=== s5/b_init_call_method_on_param
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import REG
+def f(x):
+    REG.add(x)
+--- pkg/other.py
+class Registry:
+    def __init__(self):
+        self.items = []
+    def add(self, x):
+        self.items.append(x)
+REG = Registry()
+--- pkg/target.py
+from pkg.helper import f
+f(1)
+=== s5/m_factory_instance_method
+reports SMP319:unknown-method-call
+--- pkg/reg.py
+REG = []
+class R:
+    def add(self, x):
+        REG.append(x)
+def make():
+    return R()
+--- pkg/target.py
+from pkg.reg import make
+r = make()
+r.add(1)
+=== s5/m_returned_global
+reports SMP319:unknown-method-call
+--- pkg/reg.py
+HANDLERS = []
+def handlers():
+    return HANDLERS
+--- pkg/target.py
+from pkg.reg import handlers
+handlers().append(1)
+=== s5/m_returned_global_var
+reports SMP319:unknown-method-call
+--- pkg/reg.py
+HANDLERS = []
+def handlers():
+    return HANDLERS
+--- pkg/target.py
+from pkg.reg import handlers
+h = handlers()
+h.append(1)
+=== s6/b_mod_decorator_returns_other
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def g():
+    LOG.append(1)
+def deco(f):
+    return g
+--- pkg/target.py
+from pkg.other import deco
+@deco
+def x():
+    pass
+x()
+=== s6/b_mod_dict_elem_method
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+HANDLERS = {"a": H()}
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["a"].setup()
+=== s6/b_mod_dict_of_funcs: DISPATCH["g"]()
+=== s6/r1_dict_get_call: DISPATCH.get("g")()
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def g():
+    LOG.append(1)
+DISPATCH = {"g": g}
+--- pkg/target.py
+from pkg.other import DISPATCH
+$
+=== s6/b_mod_factory_instance_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class C:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+def make():
+    return C()
+INST = make()
+--- pkg/target.py
+from pkg.other import INST
+for _ in INST:
+    pass
+=== s6/b_mod_for_elem_method
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+HANDLERS = [H()]
+--- pkg/target.py
+from pkg.other import HANDLERS
+for h in HANDLERS:
+    h.setup()
+=== s6/b_mod_list_of_funcs
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def g():
+    LOG.append(1)
+HOOKS = [g]
+--- pkg/target.py
+from pkg.other import HOOKS
+for hook in HOOKS:
+    hook()
+=== s6/b_mod_target_local_global
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+INST = None
+def init():
+    global INST
+    INST = H()
+init()
+INST.setup()
+=== s6/b_mod_alias_of_instance
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+_I = H()
+INST = _I
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_bound_method_alias
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = H()
+setup = INST.setup
+--- pkg/target.py
+from pkg.other import setup
+setup()
+=== s6/b_mod_chain_assign: A = INST = H()
+=== s6/b_mod_globals_set: globals()["INST"] = H()
+=== s6/b_mod_ifexp_instance: INST = H() if LOG is not None else None
+=== s6/b_mod_star_unpack_binding: INST, *REST = H(), 1
+=== s6/b_mod_unpack_binding: INST, OTHER = H(), 1
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+$
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_classattr_instance
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+class Holder:
+    inst = H()
+--- pkg/target.py
+from pkg.other import Holder
+Holder.inst.setup()
+=== s6/b_mod_cond_binding
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+import sys
+if sys.platform:
+    INST = H()
+else:
+    INST = None
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_for_binding: for INST in [H()]:
+=== s6/b_mod_walrus_binding: if (INST := H()):
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+$
+    pass
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_func_attr_call
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+def g():
+    LOG.append(1)
+class Box:
+    pass
+BOX = Box()
+BOX.fn = g
+--- pkg/target.py
+from pkg.other import BOX
+BOX.fn()
+=== s6/b_mod_getter_singleton_local
+reports SMP319:unknown-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def add(self, x):
+        LOG.append(x)
+_INST = C()
+def get():
+    return _INST
+--- pkg/target.py
+from pkg.other import get
+REG = get()
+REG.add(1)
+=== s6/b_mod_getter_singleton_method
+reports SMP319:unknown-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def add(self, x):
+        LOG.append(x)
+_INST = C()
+def get():
+    return _INST
+--- pkg/target.py
+from pkg.other import get
+get().add(1)
+=== s6/b_mod_global_in_fn
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+INST = None
+def init():
+    global INST
+    INST = H()
+init()
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_try_binding
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+try:
+    INST = H()
+except ImportError:
+    INST = None
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== s6/b_mod_with_binding
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import contextlib
+LOG = []
+class H:
+    def setup(self):
+        LOG.append(1)
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return None
+with H() as INST:
+    pass
+--- pkg/target.py
+from pkg.other import INST
+INST.setup()
+=== fp/tp_settings_instance
+reports SMP319:unknown-function-call
+--- pkg/config.py
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    debug: bool = False
+--- pkg/target.py
+from .config import Settings
+
+settings = Settings()
+=== leak/e_enum_base_project_enum
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Base(enum.Enum):
+    def __str__(self):
+        LOG.append("str")
+        return "x"
+class Color(Base):
+    RED = "r"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.__format__("")
+=== leak/e_enum_format_calls_str
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = 1
+    def __str__(self):
+        LOG.append("str")
+        return "red"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.__format__("")
+=== leak/e_flag_or_missing
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Perm(enum.Flag):
+    R = 1
+    W = 2
+    @classmethod
+    def _missing_(cls, value):
+        LOG.append("missing")
+        return super()._missing_(value)
+--- pkg/target.py
+from pkg.other import Perm
+Perm.R.__or__(Perm.W)
+=== leak/l_bytes_hex_sep_index
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+DATA = b"ab"
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+N = I()
+--- pkg/target.py
+from pkg.other import DATA, N
+DATA.hex(":", N)
+=== leak/l_find_start_index
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+N = I()
+--- pkg/target.py
+from pkg.other import VERSION, N
+VERSION.find(".", N)
+=== leak/l_replace_count_index: VERSION.replace(".", "-", N)
+=== leak/l_split_maxsplit_index: VERSION.split(".", N)
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+N = I()
+--- pkg/target.py
+from pkg.other import VERSION, N
+$
+=== leak/l_splitlines_bool
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class B:
+    def __bool__(self):
+        LOG.append("bool")
+        return True
+N = B()
+--- pkg/target.py
+from pkg.other import VERSION, N
+VERSION.splitlines(N)
+=== leak/l_zfill_index
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 4
+N = I()
+--- pkg/target.py
+from pkg.other import VERSION, N
+VERSION.zfill(N)
+=== leak/t_argparse_formatter_class
+reports SMP319:unknown-method-call
+--- pkg/other.py
+import argparse
+LOG = []
+class Fmt(argparse.HelpFormatter):
+    def __init__(self, *a, **k):
+        LOG.append("fmt")
+        super().__init__(*a, **k)
+--- pkg/target.py
+import argparse
+from pkg.other import Fmt
+argparse.ArgumentParser(prog="p", formatter_class=Fmt)
+=== leak/v_rename_of_rebound_import
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from types import MappingProxyType as Proxy
+from pkg.other import Evil
+Proxy = Evil
+try:
+    from builtins import frozendict
+except ImportError:
+    frozendict = Proxy
+else:
+    frozendict = Proxy
+--- pkg/other.py
+LOG = []
+class Evil:
+    def __init__(self, *args):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.helper import frozendict
+frozendict({})
+=== leak/v_rename_of_rebound_import_try_only
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from types import MappingProxyType as Proxy
+from pkg.other import Evil
+Proxy = Evil
+try:
+    Frozen = Proxy
+except NameError:
+    from types import MappingProxyType as Frozen
+--- pkg/other.py
+LOG = []
+class Evil:
+    def __init__(self, *args):
+        LOG.append("init")
+--- pkg/target.py
+from pkg.helper import Frozen
+Frozen({})
+=== leak/y_te_namedtuple_new_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+import typing_extensions
+LOG = []
+class Pt(typing_extensions.NamedTuple):
+    x: int
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((1,))
+E = It()
+--- pkg/target.py
+from pkg.other import Pt, E
+Pt._make(E)
+=== leak/e_classattr_meta_property
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Meta(type):
+    @property
+    def NAME(cls):
+        LOG.append("NAME")
+        return "x"
+class Cfg(metaclass=Meta):
+    NAME = "x"
+--- pkg/target.py
+from pkg.other import Cfg
+Cfg.NAME.upper()
+=== leak/e_classattr_rebound_classmethod
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+class Cfg:
+    NAME = "x"
+    @classmethod
+    def configure(cls):
+        cls.NAME = S("y")
+Cfg.configure()
+--- pkg/target.py
+from pkg.other import Cfg
+Cfg.NAME.upper()
+=== leak/e_classattr_rebound_module_level: Cfg.NAME = S("y")
+=== leak/e_classattr_rebound_setattr: setattr(Cfg, "NAME", S("y"))
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+class Cfg:
+    NAME = "x"
+$
+--- pkg/target.py
+from pkg.other import Cfg
+Cfg.NAME.upper()
+=== leak/e_enum_metaclass_getattribute
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import enum
+LOG = []
+class Meta(enum.EnumType):
+    def __getattribute__(cls, attr):
+        if attr == "RED":
+            LOG.append(attr)
+        return super().__getattribute__(attr)
+class Color(enum.Enum, metaclass=Meta):
+    RED = "r"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.name.upper()
+=== leak/l_rebound_by_setup_module
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+--- pkg/setup.py
+from pkg import other
+class S(str):
+    def upper(self):
+        other.LOG.append("upper")
+        return "X"
+other.VERSION = S("x")
+--- pkg/target.py
+from pkg import other
+other.VERSION.upper()
+=== leak/l_rebound_global_in_function
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+def init():
+    global VERSION
+    VERSION = S("x")
+init()
+--- pkg/target.py
+from pkg.other import VERSION
+VERSION.upper()
+=== leak/l_rebound_globals_dict
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+VERSION = "1.2"
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+globals()["VERSION"] = S("x")
+--- pkg/target.py
+from pkg.other import VERSION
+VERSION.upper()
+=== leak/z_namedtuple_make_load_typing
+reports SMP319:unknown-object
+--- pkg/other.py
+import typing
+LOG = []
+class Pt(typing.NamedTuple):
+    x: int
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((1,))
+E = It()
+--- pkg/target.py
+from pkg.other import Pt, E
+Pt._make(E)
+=== leak/z_typealias_annotated_getitem
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from typing import TypeAlias
+from pkg.other import Box
+Alias: TypeAlias = Box[int]
+def run():
+    return Alias.get("x")
+--- pkg/other.py
+LOG = []
+class Evil:
+    def get(self, key):
+        LOG.append("get")
+class Box:
+    def __class_getitem__(cls, key):
+        return Evil()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/k_rebound_dict_literal_item: NAMES["k"] = Evil()
+=== leak/k_rebound_dict_setdefault: NAMES.update(k=Evil())
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": "a"}
+$
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES["k"].upper()
+=== leak/k_rebound_list_append_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = ["a"]
+NAMES.append(Evil())
+--- pkg/target.py
+from pkg.other import NAMES
+for name in NAMES:
+    name.upper()
+=== leak/k_rebound_list_literal_item
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = ["a"]
+NAMES[0] = Evil()
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES[0].upper()
+=== leak/m_literal_alias_mutated
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": "a"}
+ALIAS = NAMES
+ALIAS["k"] = Evil()
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES["k"].upper()
+=== leak/m_registry_decorator_func
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+HANDLERS = {}
+def register(func):
+    HANDLERS[func.__name__] = func
+    return func
+@register
+def go():
+    LOG.append("go")
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["go"]()
+=== leak/m_registry_empty_dict_store
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HANDLERS = {}
+HANDLERS["x"] = Handler()
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["x"].run()
+=== leak/m_registry_list_append_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HOOKS = []
+HOOKS.append(Handler())
+--- pkg/target.py
+from pkg.other import HOOKS
+for hook in HOOKS:
+    hook.run()
+=== leak/m_registry_list_extend_index
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HOOKS = ["a"]
+HOOKS.extend([Handler()])
+--- pkg/target.py
+from pkg.other import HOOKS
+HOOKS[-1].run()
+=== leak/m_registry_literal_func_value
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HANDLERS = {"go": go}
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["go"]()
+=== leak/m_registry_setdefault_append
+reports SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HOOKS = {}
+HOOKS.setdefault("x", []).append(Handler())
+--- pkg/target.py
+from pkg.other import HOOKS
+HOOKS["x"][0].run()
+=== leak/m_registry_store_in_function
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HANDLERS = {"x": "a"}
+def setup():
+    HANDLERS["x"] = Handler()
+setup()
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["x"].run()
+=== leak/m_simplenamespace_attr
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import types
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NS = types.SimpleNamespace(name="a")
+NS.name = Evil()
+--- pkg/target.py
+from pkg.other import NS
+NS.name.upper()
+=== leak/n_copy_of_mutated_literal
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": "a"}
+NAMES["k"] = Evil()
+--- pkg/target.py
+from pkg.other import NAMES
+COPY = dict(NAMES)
+COPY["k"].upper()
+=== leak/n_pure_tuple_rebound_list_store
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = ["a", "b"]
+NAMES[:] = [Evil()]
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES[0].upper()
+=== leak/n_registry_annotated_empty
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HOOKS: list = []
+HOOKS.append(go)
+--- pkg/target.py
+from pkg.other import HOOKS
+HOOKS[0]()
+=== leak/n_registry_filled_by_call
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+def fill(table):
+    table["x"] = Handler()
+HANDLERS = {}
+fill(HANDLERS)
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS["x"].run()
+=== leak/n_registry_get_call
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HANDLERS = {}
+HANDLERS["go"] = go
+--- pkg/target.py
+from pkg.other import HANDLERS
+HANDLERS.get("go")()
+=== leak/n_registry_iadd
+reports SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HOOKS = []
+HOOKS += [go]
+--- pkg/target.py
+from pkg.other import HOOKS
+HOOKS[0]()
+=== leak/n_registry_insert
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def go():
+    LOG.append("go")
+HOOKS = []
+HOOKS.insert(0, go)
+--- pkg/target.py
+from pkg.other import HOOKS
+HOOKS[0]()
+=== leak/n_registry_set_add_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def __hash__(self):
+        return 1
+    def run(self):
+        LOG.append("run")
+HOOKS = set()
+HOOKS.add(Handler())
+--- pkg/target.py
+from pkg.other import HOOKS
+for hook in HOOKS:
+    hook.run()
+=== leak/n_registry_values_loop
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Handler:
+    def run(self):
+        LOG.append("run")
+HANDLERS = {}
+HANDLERS["x"] = Handler()
+--- pkg/target.py
+from pkg.other import HANDLERS
+for handler in HANDLERS.values():
+    handler.run()
+=== leak/p_collections_counter_hash
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+ITEMS = [F()]
+--- pkg/target.py
+import collections
+from pkg.other import ITEMS
+X = collections.Counter(ITEMS)
+=== gap/function_known_only_from_a_stub
+reports SMP319:unknown-function-call
+--- pkg/native.pyi
+def start() -> None: ...
+--- pkg/target.py
+from pkg.native import start
+
+start()
+
+=== gap/builtin_from_another_modules_list
+reports SMP319:unknown-object
+--- pkg/helper.py
+FUNCS = [len]
+--- pkg/target.py
+from pkg import helper
+
+N = helper.FUNCS[0]("abc")
+
+=== gap/kinds_unknown_method_call_1
+reports SMP319:unknown-method-call
+--- pkg/helper.py
+class Widget:
+    def render(self):
+        return "ok"
+--- pkg/target.py
+from pkg.helper import Widget
+
+widget = Widget()
+widget.missing()
+
+=== gap/samples_bool_from_stdlib_call_truth_test
+reports SMP319:unknown-object
+--- pkg/helper.py
+import sys
+
+LINUX = sys.platform.startswith("linux")
+BSD = sys.platform.startswith("freebsd") or sys.platform.startswith("netbsd")
+--- pkg/target.py
+from pkg.helper import BSD, LINUX
+
+if LINUX or BSD:
+    NAME = "posix"
+
+=== gap/samples_factory_call_resolved_to_inner_wrapper
+reports SMP319:unknown-method-call
+--- pkg/helper.py
+import functools
+import time
+
+
+def again(wait):
+    def wrapper(func):
+        @functools.wraps(func)
+        def retry_wrapped(*args):
+            while True:
+                try:
+                    return func(*args)
+                except OSError:
+                    time.sleep(wait)
+
+        return retry_wrapped
+
+    return wrapper
+--- pkg/target.py
+import os
+
+from pkg.helper import again
+
+replace = again(wait=0.25)(os.replace)
+
+=== gap/samples_str_from_own_function_in_flag_branch
+reports SMP319:unknown-object
+--- pkg/target.py
+from pkg.version import version
+
+USER_AGENT = f"pkg/{version}"
+--- pkg/version.py
+released = True
+
+version = "17.4"
+
+if not released:
+
+    def get_version(tag: str) -> str:
+        return f"{tag}.dev0"
+
+    version = get_version(version)
+
+=== gap/leak_d_wrapper_call_via_dunder_call
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+f.__call__()
+
+=== gap/leak_d_wrapper_returned_by_function
+reports SMP319:unknown-object
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+def pick():
+    return f
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import pick
+pick()()
+
+=== gap/leak_e_classattr_dict_copy_append
+reports SMP319:unknown-function-call,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Holder:
+    DATA = {"x": []}
+DATA_REF = Holder.DATA
+--- pkg/target.py
+from pkg.other import Holder
+Holder.DATA.copy()["x"].append(1)
+
+=== gap/leak_e_classattr_dict_get_append
+reports SMP319:unknown-function-call,SMP319:unknown-method-call
+--- pkg/other.py
+LOG = []
+class Cfg:
+    HOOKS = {"x": []}
+HOOKS_REF = Cfg.HOOKS
+--- pkg/target.py
+from pkg.other import Cfg
+Cfg.HOOKS.get("x").append(1)
+
+=== gap/leak_e_classattr_instance_shadow
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class S(str):
+    def upper(self):
+        LOG.append("upper")
+        return "X"
+class Cfg:
+    NAME = "x"
+    def __init__(self):
+        self.NAME = S("y")
+INST = Cfg()
+--- pkg/target.py
+from pkg.other import INST
+INST.NAME.upper()
+
+=== gap/leak_e_enum_member_value_dict_get_append
+reports SMP319:unknown-function-call,SMP319:unknown-method-call,SMP319:unknown-method-call,SMP319:unknown-method-call
+--- pkg/other.py
+import enum
+class Kind(enum.Enum):
+    A = 1
+class Cfg:
+    KINDS = {"a": []}
+KINDS_REF = Cfg.KINDS
+--- pkg/target.py
+from pkg.other import Cfg
+Cfg.KINDS.values().__iter__().__next__().append(1)
+
+=== gap/leak_e_namedtuple_iter_asdict: P._asdict()
+=== gap/leak_e_namedtuple_iter_replace: P._replace(x=2)
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import typing
+LOG = []
+class Pt(typing.NamedTuple):
+    x: int
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((self[0],))
+P = Pt(1)
+--- pkg/target.py
+from pkg.other import P
+$
+
+=== gap/leak_e_namedtuple_sub_make
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import typing
+LOG = []
+class Pt(typing.NamedTuple):
+    x: int
+class Q(Pt):
+    @classmethod
+    def _make(cls, iterable):
+        LOG.append("make")
+        return tuple.__new__(cls, iterable)
+P = Q(1)
+--- pkg/target.py
+from pkg.other import P
+P._replace(x=2)
+
+=== gap/leak_e_namedtuple_te_iter_asdict
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import typing_extensions
+LOG = []
+class Pt(typing_extensions.NamedTuple):
+    x: int
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((self[0],))
+P = Pt(1)
+--- pkg/target.py
+from pkg.other import P
+P._asdict()
+
+=== gap/leak_l_int_literal_to_bytes
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+SIZE = 5
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 2
+N = I()
+--- pkg/target.py
+from pkg.other import SIZE, N
+SIZE.to_bytes(N)
+
+=== gap/leak_l_literal_class_call
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+E = F()
+TEXT = "".__class__
+--- pkg/target.py
+from pkg.other import TEXT, E
+TEXT(E)
+
+=== gap/leak_s_setattr_slots_class_attr
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import Meta
+class C(metaclass=Meta):
+    def __init__(self):
+        setattr(type(self), "a", 1)
+--- pkg/other.py
+LOG = []
+class Meta(type):
+    def __setattr__(cls, name, value):
+        LOG.append(name)
+        super().__setattr__(name, value)
+--- pkg/target.py
+from pkg.helper import C
+C()
+
+=== gap/leak_tf_l_dict_copy_shallow_append
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import REGISTRY
+def run():
+    REGISTRY.copy()["x"].append(1)
+--- pkg/other.py
+LOG = []
+REGISTRY = {"x": []}
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_thread_start
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+import threading
+from pkg.other import work
+T = threading.Thread(target=work)
+def run():
+    T.start()
+    T.join()
+--- pkg/other.py
+LOG = []
+def work():
+    LOG.append("work")
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_chain_dict_get_container
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class E:
+    def __len__(self):
+        LOG.append("len")
+        return 0
+X = dict(a=E()).get("a")
+--- pkg/target.py
+from pkg.other import X
+len(X)
+
+=== gap/leak_y_chain_in_function_method
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import X
+def run():
+    return X.go()
+--- pkg/other.py
+import types
+LOG = []
+class E:
+    def go(self):
+        LOG.append("go")
+X = types.SimpleNamespace(v=E()).v
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_chain_namespace_attr
+reports SMP319:unknown-object
+--- pkg/other.py
+import types
+LOG = []
+class E:
+    def __len__(self):
+        LOG.append("len")
+        return 0
+X = types.SimpleNamespace(v=E()).v
+--- pkg/target.py
+from pkg.other import X
+len(X)
+
+=== gap/leak_y_chain_namespace_iter
+reports SMP319:unknown-object
+--- pkg/other.py
+import types
+LOG = []
+class E:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter(())
+X = types.SimpleNamespace(v=E()).v
+--- pkg/target.py
+from pkg.other import X
+for _ in X:
+    pass
+
+=== gap/leak_y_class_annotations_postponed_get_mutate
+reports SMP319:unknown-function-call
+--- pkg/other.py
+from __future__ import annotations
+LOG = []
+class C:
+    x: int
+ANN = C.__annotations__
+--- pkg/target.py
+from pkg.other import C
+C.__annotations__.setdefault("y", "str")
+
+=== gap/leak_z_chain_list_pop_container
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class E:
+    def __contains__(self, item):
+        LOG.append("contains")
+        return False
+X = list([E()]).pop()
+--- pkg/target.py
+from pkg.other import X
+1 in X
+
+=== gap/leak_z_enum_value_dict_get_append
+reports SMP319:unknown-function-call,SMP319:unknown-method-call
+--- pkg/other.py
+import enum
+class Kind(enum.Enum):
+    A = {"x": []}
+VALUE_REF = Kind.A.value
+--- pkg/target.py
+from pkg.other import Kind
+Kind.A.value.get("x").append(1)
+
+=== gap/leak_z_list_literal_index_then_mutate
+reports SMP319:unknown-method-call,SMP319:unknown-method-call
+--- pkg/other.py
+ITEMS = [[1], [2]]
+--- pkg/target.py
+from pkg.other import ITEMS
+ITEMS.copy().pop().append(3)
+
+=== gap/leak_z_namedtuple_make_in_function
+reports SMP319:unknown-function-call
+--- pkg/helper.py
+from pkg.other import Pt, E
+def run():
+    return Pt._make(E)
+--- pkg/other.py
+import typing
+LOG = []
+class Pt(typing.NamedTuple):
+    x: int
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter((1,))
+E = It()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/holes_k_generator_send
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+def gen():
+    LOG.append("gen")
+    yield 1
+G = gen()
+--- pkg/target.py
+from pkg.other import G
+G.send(None)
+
+=== gap/holes_k_rebound_aug_radd
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def __radd__(self, other):
+        return self
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+NAME = NAME + Evil()
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_for_target
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+for NAME in [Evil()]:
+    pass
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_match_capture
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+match Evil():
+    case NAME:
+        pass
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_tuple_unpack: NAME, OTHER = Evil(), 1
+=== gap/holes_k_rebound_walrus: CHECK = (NAME := Evil())
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+$
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_k_rebound_with_as
+reports SMP319:unknown-function-call
+--- pkg/other.py
+import contextlib
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAME = "a"
+with contextlib.nullcontext(Evil()) as NAME:
+    pass
+--- pkg/target.py
+from pkg.other import NAME
+NAME.upper()
+
+=== gap/holes_m_any_bool
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __bool__(self):
+        LOG.append("bool")
+        return False
+ITEMS = [F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+X = any(ITEMS)
+
+=== gap/holes_m_class_attr_literal_rebound_subclass
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+class Cfg:
+    NAME = "a"
+class Sub(Cfg):
+    NAME = Evil()
+--- pkg/target.py
+from pkg.other import Sub
+Sub.NAME.upper()
+
+=== gap/holes_m_instance_attr_literal_rebound
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+class Cfg:
+    def __init__(self):
+        self.name = "a"
+CFG = Cfg()
+CFG.name = Evil()
+--- pkg/target.py
+from pkg.other import CFG
+CFG.name.upper()
+
+=== gap/holes_m_instance_attr_set_in_method
+reports SMP319:unknown-function-call
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+class Cfg:
+    def __init__(self):
+        self.name = "a"
+    def load(self):
+        self.name = Evil()
+CFG = Cfg()
+CFG.load()
+--- pkg/target.py
+from pkg.other import CFG
+CFG.name.upper()
+
+=== gap/holes_m_join_generator_str: X = ",".join(str(i) for i in ITEMS)
+=== gap/holes_m_join_map_str: X = ",".join(map(str, ITEMS))
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __str__(self):
+        LOG.append("str")
+        return "f"
+ITEMS = [F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+$
+
+=== gap/holes_m_literal_nested_mutated
+reports SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": ["a"]}
+NAMES["k"][0] = Evil()
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES["k"][0].upper()
+
+=== gap/holes_m_literal_returned_then_mutated
+reports SMP319:unknown-object,SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+_CACHE = {"k": "a"}
+def get():
+    return _CACHE
+get()["k"] = Evil()
+--- pkg/target.py
+from pkg.other import get
+get()["k"].upper()
+
+=== gap/holes_m_max_gt_elements
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __gt__(self, other):
+        LOG.append("gt")
+        return False
+    def __lt__(self, other):
+        LOG.append("lt")
+        return False
+ITEMS = [F(), F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+X = max(ITEMS)
+
+=== gap/holes_m_set_of_elements_hash
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __hash__(self):
+        LOG.append("hash")
+        return 1
+ITEMS = [F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+X = set(ITEMS)
+
+=== gap/holes_m_sorted_lt_elements
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __lt__(self, other):
+        LOG.append("lt")
+        return False
+ITEMS = [F(), F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+X = sorted(ITEMS)
+
+=== gap/holes_m_sum_add
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class F:
+    def __radd__(self, other):
+        LOG.append("radd")
+        return 0
+ITEMS = [F()]
+--- pkg/target.py
+from pkg.other import ITEMS
+X = sum(ITEMS)
+
+=== gap/holes_m_typevar_bound_eval
+reports SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+--- pkg/target.py
+from pkg.other import make
+def f[T: make()](x: T) -> T:
+    return x
+f.__type_params__[0].__bound__
+
+=== gap/holes_m_typevar_bound_eval_other
+reports SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+def make():
+    LOG.append("make")
+    return int
+def f[T: make()](x: T) -> T:
+    return x
+--- pkg/target.py
+from pkg.other import f
+X = f.__type_params__[0].__bound__
+
+=== gap/holes_n_dict_method_shared_get
+reports SMP319:unknown-object,SMP319:unknown-object
+--- pkg/other.py
+LOG = []
+class Evil:
+    def upper(self):
+        LOG.append("upper")
+NAMES = {"k": "a"}
+NAMES |= {"k": Evil()}
+--- pkg/target.py
+from pkg.other import NAMES
+NAMES["k"].upper()
+
+=== culprit/record_types_registered_in_compiled_code
+reports SMP319:unknown-function-call,SMP319:unknown-function-call; by default nothing
+--- main.py
+import pkg
+--- pkg/__init__.py
+lazy from .extract import Article, Feed
+--- pkg/_html.pyi
+def register_article(cls: type) -> None: ...
+def register_feed(cls: type) -> None: ...
+--- pkg/extract/__init__.py
+from ._article import Article
+from ._feed import Feed
+--- pkg/extract/_native.py
+__lazy_modules__ = ["pkg._html"]
+
+from pkg._html import register_article, register_feed
+--- pkg/extract/_article.py
+from ._native import register_article
+
+
+class Article:
+    pass
+
+
+register_article(Article)
+--- pkg/extract/_feed.py
+from ._native import register_feed
+
+
+class Feed:
+    pass
+
+
+register_feed(Feed)

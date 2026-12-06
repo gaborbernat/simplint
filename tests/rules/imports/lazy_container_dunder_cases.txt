@@ -1,0 +1,675 @@
+=== s3/dunder
+reports SMP319:unsafe-method-call,SMP319:unsafe-method-call
+--- pkg/reg.py
+STATE = []
+
+
+class Registry:
+    def __iter__(self):
+        STATE.append(1)
+        return iter(())
+
+    def __getitem__(self, key):
+        STATE.append(key)
+        return key
+
+
+REGISTRY = Registry()
+--- pkg/target.py
+from pkg.reg import REGISTRY, Registry
+
+for item in Registry():
+    pass
+x = Registry()["k"]
+=== s4/imported_instance_method
+reports SMP319:unsafe-function-call,SMP319:unsafe-method-call
+--- pkg/conf.py
+LOG = []
+
+
+class Seq:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+
+    def reset(self):
+        LOG.append(1)
+
+
+SEQ = Seq()
+--- pkg/target.py
+from pkg.conf import SEQ
+
+SEQ.reset()
+
+for item in SEQ:
+    pass
+
+with SEQ:
+    pass
+=== s4/iter_global_instance: return [item for item in SEQ]
+=== s4/list_of_instance: return list(SEQ)
+reports SMP319:unsafe-function-call
+--- pkg/conf.py
+LOG = []
+
+
+class Seq:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+
+
+SEQ = Seq()
+--- pkg/helper.py
+from pkg.conf import SEQ
+
+
+def f():
+    $
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s4/proto_84d61a: ITEMS = [*SEQ]
+=== s4/proto_9efc36: first, *rest = SEQ
+=== s4/proto_a0182d: ITEMS = list(SEQ)
+=== s4/proto_b8d78d: FOUND = 1 in SEQ
+reports SMP319:unsafe-method-call
+--- pkg/conf.py
+LOG = []
+
+
+class Seq:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+
+
+SEQ = Seq()
+--- pkg/target.py
+from pkg.conf import SEQ
+
+$
+=== s4/proto_90ea22
+reports SMP319:unsafe-method-call
+--- pkg/conf.py
+LOG = []
+
+
+class Seq:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+
+
+SEQ = Seq()
+--- pkg/target.py
+from pkg.conf import SEQ
+
+for item in SEQ:
+    pass
+=== s4/subscript_global_instance
+reports SMP319:unsafe-function-call
+--- pkg/conf.py
+LOG = []
+
+
+class Table:
+    def __getitem__(self, key):
+        LOG.append(key)
+        return key
+
+
+TABLE = Table()
+--- pkg/helper.py
+from pkg.conf import TABLE
+
+
+def f():
+    return TABLE["k"]
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s5/b_fresh_extend_instance
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    x = []
+    x.extend(INST)
+    return x
+--- pkg/other.py
+REG = []
+class C:
+    def __iter__(self):
+        REG.append(1)
+        return iter(["a"])
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_join_instance_iter
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    return ",".join(INST)
+--- pkg/other.py
+REG = []
+class C:
+    def __iter__(self):
+        REG.append(1)
+        return iter(["a"])
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s5/b_reversed_instance
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+class C:
+    def __reversed__(self):
+        REG.append(1)
+        return iter(())
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+X = list(reversed(INST))
+=== s5/dunder_len_fn
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    return len(INST)
+--- pkg/other.py
+REG = []
+class C:
+    def __len__(self):
+        REG.append(1)
+        return 1
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_module_bytes_index
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __index__(self):
+        LOG.append(1)
+        return 0
+A = C()
+--- pkg/target.py
+from pkg.other import A
+S = bytes(A)
+=== s6/a_boolop_iter_instance
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import INST
+def f():
+    for _ in (INST or ()):
+        pass
+--- pkg/other.py
+LOG = []
+class C:
+    def __iter__(self):
+        LOG.append(1)
+        return iter(())
+INST = C()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_fresh_dict_update_mapping
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import A
+def f():
+    d = {}
+    d.update(A)
+--- pkg/other.py
+LOG = []
+class M:
+    def keys(self):
+        LOG.append(1)
+        return []
+    def __getitem__(self, k):
+        return 1
+    def __iter__(self):
+        return iter(())
+A = M()
+--- pkg/target.py
+from pkg.helper import f
+f()
+=== s6/a_module_list_len_hint
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    def __iter__(self):
+        return iter(())
+    def __len__(self):
+        LOG.append(1)
+        return 0
+A = C()
+--- pkg/target.py
+from pkg.other import A
+S = list(A)
+=== leak/t_int_from_bytes_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([1])
+E = It()
+--- pkg/target.py
+from pkg.other import E
+int.from_bytes(E)
+=== leak/t_logging_filter_len
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class L:
+    def __len__(self):
+        LOG.append("len")
+        return 0
+E = L()
+--- pkg/target.py
+import logging
+from pkg.other import E
+logging.Filter(E)
+=== leak/t_re_pattern_match_pos_index
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+import re
+from pkg.other import E
+PATTERN = re.compile("a")
+PATTERN.match("abc", E)
+=== leak/t_re_pattern_split_maxsplit
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+import re
+from pkg.other import E
+PATTERN = re.compile(",")
+PATTERN.split("a,b", maxsplit=E)
+=== leak/t_terminal_size_fallback_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([80, 24])
+E = It()
+--- pkg/target.py
+import shutil
+from pkg.other import E
+shutil.get_terminal_size(E)
+=== leak/t_unicode_error_index
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+from pkg.other import E
+UnicodeDecodeError("utf-8", b"x", E, 1, "r")
+=== leak/tf_logging_filter_len
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import logging
+from pkg.other import E
+def run():
+    logging.Filter(E)
+--- pkg/other.py
+LOG = []
+class L:
+    def __len__(self):
+        LOG.append("len")
+        return 0
+E = L()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_re_pattern_match_pos_index
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import re
+from pkg.other import E
+PATTERN = re.compile("a")
+def run():
+    PATTERN.match("abc", E)
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_re_pattern_split_maxsplit
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import re
+from pkg.other import E
+PATTERN = re.compile(",")
+def run():
+    PATTERN.split("a,b", maxsplit=E)
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_terminal_size_fallback_iter
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+import shutil
+from pkg.other import E
+def run():
+    shutil.get_terminal_size(E)
+--- pkg/other.py
+LOG = []
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([80, 24])
+E = It()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/tf_unicode_error_index
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    UnicodeDecodeError("utf-8", b"x", E, 1, "r")
+--- pkg/other.py
+LOG = []
+class I:
+    def __index__(self):
+        LOG.append("index")
+        return 0
+E = I()
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== leak/y_int_literal_class_call
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+    def __int__(self):
+        LOG.append("int")
+        return 1
+E = F()
+--- pkg/target.py
+from pkg.other import E
+(0).__class__(E)
+=== leak/q_next_builtin_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __next__(self):
+        LOG.append("next")
+        return 1
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = next(E)
+=== gap/p_index
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+
+
+class C:
+    def __index__(self):
+        LOG.append(1)
+        return 0
+
+
+INST = C()
+--- pkg/target.py
+from pkg import other
+VALUE = [1][other.INST]
+
+=== gap/leak_l_frozenset_union_iter
+reports SMP319:unknown-object,SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+KEYS = frozenset({"a"})
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter(())
+E = It()
+--- pkg/target.py
+from pkg.other import KEYS, E
+KEYS.union(E)
+
+=== gap/leak_tf_int_from_bytes_iter
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import E
+def run():
+    int.from_bytes(E)
+--- pkg/other.py
+LOG = []
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([1])
+E = It()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_tf_l_frozenset_union_iter
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import KEYS, E
+def run():
+    KEYS.union(E)
+--- pkg/other.py
+LOG = []
+KEYS = frozenset({"a"})
+class It:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter(())
+E = It()
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_y_type_none_call: type(0)(E)
+=== gap/holes_k_list_mul_index: X = [0] * E
+=== gap/holes_k_range_index: range(E)
+=== gap/holes_k_slice_index: X = "abc"[E]
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+E = F()
+--- pkg/target.py
+from pkg.other import E
+$
+
+=== gap/holes_k_dict_from_mapping: dict(E)
+=== gap/holes_k_dict_unpack_keys: X = {**E}
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class M:
+    def keys(self):
+        LOG.append("keys")
+        return ["a"]
+    def __getitem__(self, key):
+        return 1
+E = M()
+--- pkg/target.py
+from pkg.other import E
+$
+
+=== gap/holes_k_operator_index
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __index__(self):
+        LOG.append("index")
+        return 1
+E = F()
+--- pkg/target.py
+import operator
+from pkg.other import E
+operator.index(E)
+
+=== gap/holes_k_star_unpack_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([1])
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = [*E]
+
+=== gap/holes_m_comprehension_iter: X = [x for x in E]
+=== gap/holes_m_tuple_iter: X = tuple(E)
+=== gap/holes_m_zip_iter: X = list(zip(E, [1]))
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([])
+E = F()
+--- pkg/target.py
+from pkg.other import E
+$
+
+=== gap/holes_m_enumerate_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([])
+E = F()
+--- pkg/target.py
+from pkg.other import E
+for i, x in enumerate(E):
+    pass
+
+=== gap/holes_m_itertools_chain_iter
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __iter__(self):
+        LOG.append("iter")
+        return iter([])
+E = F()
+--- pkg/target.py
+import itertools
+from pkg.other import E
+X = list(itertools.chain(E))
+
+=== gap/holes_m_len_list_of
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class F:
+    def __len__(self):
+        LOG.append("len")
+        return 1
+E = F()
+--- pkg/target.py
+from pkg.other import E
+X = len(E)
+
+=== gap/holes_m_percent_mapping
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class M:
+    def __getitem__(self, key):
+        LOG.append("getitem")
+        return 1
+E = M()
+--- pkg/target.py
+from pkg.other import E
+X = "%(a)s" % E
+
+=== gap/holes_p_string_template_mapping
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class M:
+    def __getitem__(self, key):
+        LOG.append("getitem")
+        return "v"
+E = M()
+--- pkg/target.py
+import string
+from pkg.other import E
+X = string.Template("$a").substitute(E)
+
+=== gap/holes_q_call_kwargs_unpack
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class M:
+    def keys(self):
+        LOG.append("keys")
+        return ["a"]
+    def __getitem__(self, key):
+        return 1
+E = M()
+--- pkg/target.py
+from pkg.other import E
+def f(**kw):
+    return kw
+f(**E)

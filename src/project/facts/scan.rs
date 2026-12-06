@@ -8,14 +8,16 @@ use ruff_text_size::TextRange;
 use rustc_hash::FxHashSet;
 
 use super::Parts;
+use super::effects::WholeFile;
 use super::module_reads::{is_module_load, is_module_type};
 use crate::project::computed_reads::ComputedReads;
 use crate::project::constructors::discarded_call;
 use crate::syntax::{attribute_call, identifier_words, is_prose_statement};
 
 // One walk collects every fact that needs no scopes, since a walk per fact would visit every node again.
-pub(super) struct Scan<'a> {
+pub(super) struct Scan<'a, 'v> {
     parts: Parts,
+    pub(super) whole: Option<WholeFile<'a, 'v>>,
     pub(super) attribute_loads: BTreeMap<String, u32>,
     pub(super) computed_reads: ComputedReads,
     pub(super) discarded: FxHashSet<TextRange>,
@@ -27,10 +29,11 @@ pub(super) struct Scan<'a> {
     returns: Vec<Vec<&'a Expr>>,
 }
 
-impl<'a> Scan<'a> {
-    pub(super) fn of(body: &'a [Stmt], parts: Parts) -> Self {
+impl<'a, 'v> Scan<'a, 'v> {
+    pub(super) fn of(body: &'a [Stmt], parts: Parts, whole: Option<WholeFile<'a, 'v>>) -> Self {
         let mut scan = Self {
             parts,
+            whole,
             attribute_loads: BTreeMap::new(),
             computed_reads: ComputedReads::default(),
             discarded: FxHashSet::default(),
@@ -45,7 +48,7 @@ impl<'a> Scan<'a> {
     }
 }
 
-impl<'a> Visitor<'a> for Scan<'a> {
+impl<'a> Visitor<'a> for Scan<'a, '_> {
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         // Ordinary prose can mention identifiers that the program never reads. The doctest scan handles examples
         // separately.
@@ -59,11 +62,20 @@ impl<'a> Visitor<'a> for Scan<'a> {
             *self.attribute_loads.entry(attr.to_string()).or_default() += 1;
         }
         self.open(stmt);
+        if let Some(whole) = &mut self.whole {
+            whole.open(stmt);
+        }
         visitor::walk_stmt(self, stmt);
+        if let Some(whole) = &mut self.whole {
+            whole.close(stmt);
+        }
         self.close(stmt);
     }
 
     fn visit_expr(&mut self, expr: &'a Expr) {
+        if let Some(whole) = &mut self.whole {
+            whole.expr(expr);
+        }
         if let Some(name) = attribute_load(expr) {
             match self.attribute_loads.get_mut(name) {
                 Some(count) => *count += 1,
@@ -107,7 +119,7 @@ impl<'a> Visitor<'a> for Scan<'a> {
     }
 }
 
-impl<'a> Scan<'a> {
+impl<'a> Scan<'a, '_> {
     // Allocate a string only for a new word.
     fn add_words(&mut self, text: &str) {
         for word in identifier_words(text).filter(|word| !word.is_empty()) {
@@ -218,7 +230,7 @@ mod tests {
     #[test]
     fn module_level_return_returns_no_module() {
         let parsed = parse_module("import importlib\n\nreturn importlib.import_module(\"pkg\")\n").expect("parses");
-        assert!(Scan::of(&parsed.syntax().body, Parts::default()).modules.is_empty());
+        assert!(Scan::of(&parsed.syntax().body, Parts::default(), None).modules.is_empty());
     }
 
     #[test]
@@ -226,7 +238,8 @@ mod tests {
         let source = "import importlib\n\n\n@pytest.fixture\n@other(name=computed)\n@pytest.fixture(name=\"mod\")\ndef \
                       fixture():\n    return importlib.import_module(\"pkg\")\n";
         let parsed = parse_module(source).expect("parses");
-        let mut modules: Vec<String> = Scan::of(&parsed.syntax().body, Parts::default()).modules.into_iter().collect();
+        let mut modules: Vec<String> =
+            Scan::of(&parsed.syntax().body, Parts::default(), None).modules.into_iter().collect();
         modules.sort_unstable();
         assert_eq!(modules, ["fixture", "mod"]);
     }

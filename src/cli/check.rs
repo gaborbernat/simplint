@@ -157,18 +157,35 @@ fn show_settings(files: &[PathBuf], resolved: &Resolved) -> Result<String> {
         .path
         .as_ref()
         .map(|settings_path| format!("Settings path: {:?}\n", settings_path.display().to_string()));
-    let target_version = FileSettings::new(&settings, resolver.resolve(path), path).from_ruff.target_version;
+    let file = FileSettings::new(&settings, resolver.resolve(path), path);
     let cache_dir = resolved.cache_dir.as_deref().map(cache::directory);
+    // A run looks for the environment, and reads ty's setting for it, only when a rule reads it, and so does this.
+    let (python, environment) = if file.rules.overlaps(RuleSet::environment()) {
+        let python = settings.knobs.python.ty()?.map_or_else(|| settings.knobs.python.to_string(), |ty| ty.to_string());
+        (python, resolved.environments.of(&settings.knobs.python, &settings.root, &resolved.cwd)?)
+    } else {
+        (settings.knobs.python.to_string(), None)
+    };
+    let environment = environment.map_or_else(
+        || "none".to_owned(),
+        |environment| format!("\"{}\" ({})", environment.prefix().display(), environment.origin()),
+    );
     Ok(format!(
         "Resolved settings for: {:?}\n{}{}",
         path.display().to_string(),
         settings_path.unwrap_or_default(),
-        settings_text(&settings, target_version, cache_dir.as_deref())
+        settings_text(&settings, file.from_ruff.target_version, cache_dir.as_deref(), (&python, &environment))
     ))
 }
 
-// `ruff check --show-settings`'s layout, with simplint's settings and the Python version Ruff gives the file.
-fn settings_text(settings: &Settings, target_version: PythonVersion, cache_dir: Option<&Path>) -> String {
+// `ruff check --show-settings`'s layout, with simplint's settings, the Python version Ruff gives the file and the
+// environment its installed packages come from.
+fn settings_text(
+    settings: &Settings,
+    target_version: PythonVersion,
+    cache_dir: Option<&Path>,
+    (python, environment): (&str, &str),
+) -> String {
     let rules = |set: RuleSet| set.iter().map(|rule| format!("{} ({})", rule.name(), rule.code())).collect_vec();
     let quoted = |items: &mut dyn Iterator<Item = &String>| items.map(|item| format!("{item:?}")).collect_vec();
     let Settings { root, metadata, run, knobs, api, docstring_style, .. } = settings;
@@ -200,6 +217,12 @@ fn settings_text(settings: &Settings, target_version: PythonVersion, cache_dir: 
         list("linter.imports.module_attributes", &quoted(&mut knobs.module_attributes.iter())),
         list("linter.imports.module_attribute_scope", &quoted(&mut knobs.module_attribute_scope.iter())),
         format!("linter.imports.require_lazy_modules = {}", knobs.require_lazy_modules),
+        list(
+            "linter.imports.filter_lazy_effects",
+            &knobs.filter_lazy_effects.entries().iter().map(|entry| format!("\"{entry}\"")).collect_vec(),
+        ),
+        format!("linter.imports.python = {python}"),
+        format!("linter.imports.python_environment = {environment}"),
         format!("linter.logic.max_helper_statements = {}", knobs.max_helper_statements),
         format!("linter.logic.max_caller_statements = {}", knobs.max_caller_statements),
         format!("linter.logic.max_tuple_elements = {}", knobs.max_tuple_elements),

@@ -1,0 +1,18 @@
+---
+source: tests/common/mod.rs
+expression: "lint_fixture(rule, fixture, target_version)"
+---
+1:1 SMP320 This module's 3 lazy imports wait for their first use, and the module's own code depends on when that is: line 11 calls `exec` on code that may read any name `ignore::exec-call:order_dependent_lazy_import`; accept all with `ignore::SMP320:order_dependent_lazy_import` [unsafe fix: Remove `lazy`]
+--- fixed (1 applied, 1 remaining) ---
+__lazy_modules__ = ["csv"]
+
+import json
+from decimal import (
+    Decimal,
+)
+import csv
+
+
+def run(code):
+    exec(code)
+    return json, Decimal, csv

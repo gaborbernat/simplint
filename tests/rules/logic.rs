@@ -344,6 +344,42 @@ fn rule(rule: &str, fixture: &str, target_version: Option<&str>) {
     common::assert_rule_snapshot(rule, fixture, target_version.unwrap_or("py314"));
 }
 
+// The methods of a row that change it in place; a dunder called by name counts for none.
+#[test]
+fn shared_mutable_repetition_checks_each_mutating_method() {
+    let methods = [
+        "add",
+        "append",
+        "appendleft",
+        "clear",
+        "difference_update",
+        "discard",
+        "extend",
+        "extendleft",
+        "insert",
+        "intersection_update",
+        "move_to_end",
+        "pop",
+        "popitem",
+        "popleft",
+        "remove",
+        "reverse",
+        "rotate",
+        "setdefault",
+        "sort",
+        "symmetric_difference_update",
+        "update",
+    ];
+    let functions: Vec<String> = methods
+        .iter()
+        .chain(&["__setitem__", "__iadd__", "copy"])
+        .enumerate()
+        .map(|(at, method)| format!("def f{at}():\n    rows = [[]] * 3\n    rows[0].{method}()\n    return rows\n\n\n"))
+        .collect();
+    let root = common::project(&[("rows.py", &format!("__all__ = []\n\n\n{}", functions.concat()))]);
+    common::assert_report_count(root.path(), "SMP539", methods.len());
+}
+
 #[test_case("if flag:", "        size = len(text)", "if flag and len(text) > 3:" ; "fits")]
 #[test_case(
     "if flag:", "        size = len(text                )", "if flag and len(text                ) > 3:" ; "spaced"
@@ -1052,6 +1088,27 @@ fn long_tuple_return_respects_override_contract(import: &str, decorator: &str, r
         ),
     )]);
     common::assert_report_count(root.path(), "SMP528", reports + 1);
+}
+
+// sqlalchemy's dialect types reach `TypeEngine` only through generic bases, as `JSON(sqltypes.JSON[_T])`.
+#[test]
+fn long_tuple_return_override_through_generic_bases() {
+    let root = common::project(&[
+        (
+            "base.py",
+            "from typing import Generic, TypeVar\n\nT = TypeVar(\"T\")\n\n\nclass Base(Generic[T]):\n    \
+             def fields(self) -> tuple[int, int, int]:\n        return 1, 2, 3\n\n\nclass Middle(Base[T]):\n    pass\n",
+        ),
+        (
+            "child.py",
+            "from base import Middle\n\n\nclass Child(Middle[int]):\n    \
+             def fields(self) -> tuple[int, int, int]:\n        return 1, 2, 3\n",
+        ),
+    ]);
+    let (_, stdout, _) = check(root.path(), &["--no-cache", "--select", "SMP528"]);
+    let reported: Vec<&str> = stdout.lines().filter(|line| line.contains("SMP528")).collect();
+    assert_eq!(reported.len(), 1, "{stdout}");
+    assert!(reported[0].starts_with("base.py:8:16:"), "{stdout}");
 }
 
 #[test]

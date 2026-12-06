@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
 use ruff_python_ast::AnyParameterRef;
-use ruff_python_ast::helpers::{any_over_expr, is_dunder, map_callable, map_subscript};
+use ruff_python_ast::helpers::{
+    any_over_expr, extract_handled_exceptions, is_dunder, map_callable, map_subscript, resolve_imported_module_path,
+};
 use ruff_python_ast::name::UnqualifiedName;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{self as ast, Expr, OperatorPrecedence, Stmt};
@@ -412,6 +414,16 @@ pub fn is_property_accessor(decorator: &Expr) -> bool {
     })
 }
 
+// A call of `super`, with arguments or without.
+pub fn is_super_call(expr: &Expr) -> bool {
+    expr.as_call_expr().is_some_and(|call| is_name(&call.func, "super"))
+}
+
+// `@property` or `@cached_property`, by the last name the decorator reads.
+pub fn is_property_decorator(decorator: &Expr) -> bool {
+    matches!(last_segment(decorator), Some("property" | "cached_property"))
+}
+
 pub fn decorator_names(decorators: &[ast::Decorator]) -> Vec<&str> {
     decorators.iter().filter_map(|decorator| last_segment(decorator_callee(decorator))).collect()
 }
@@ -688,7 +700,14 @@ pub struct AllLiteral<'a> {
 }
 
 pub fn target_names(target: &Expr) -> Vec<&str> {
-    target_leaves(target).into_iter().filter_map(Expr::as_name_expr).map(|name| name.id.as_str()).collect()
+    match target {
+        Expr::Name(name) => vec![name.id.as_str()],
+        Expr::Tuple(ast::ExprTuple { elts, .. }) | Expr::List(ast::ExprList { elts, .. }) => {
+            elts.iter().flat_map(target_names).collect()
+        }
+        Expr::Starred(ast::ExprStarred { value, .. }) => target_names(value),
+        _ => Vec::new(),
+    }
 }
 
 pub fn target_leaves(target: &Expr) -> Vec<&Expr> {
@@ -698,6 +717,163 @@ pub fn target_leaves(target: &Expr) -> Vec<&Expr> {
         }
         Expr::Starred(ast::ExprStarred { value, .. }) => target_leaves(value),
         _ => vec![target],
+    }
+}
+
+// A module name with leading dots counts them up from `package`, which the first dot names, as
+// `importlib.import_module(name, package)` resolves it; a name without one is absolute.
+pub fn absolute_module(name: &str, package: Option<&[String]>) -> Option<String> {
+    let relative = name.trim_start_matches('.');
+    let level = name.len() - relative.len();
+    if level == 0 {
+        return Some(name.to_owned());
+    }
+    let package = package?;
+    let base = &package[..package.len().checked_sub(level - 1).filter(|kept| *kept > 0)?];
+    Some(if relative.is_empty() { base.join(".") } else { format!("{}.{relative}", base.join(".")) })
+}
+
+pub(crate) fn imported_module(module_path: Option<&[String]>, import: &ast::StmtImportFrom) -> Option<String> {
+    let module = import.module.as_ref().map(ast::Identifier::as_str);
+    resolve_imported_module_path(import.level, module, module_path).map(Cow::into_owned)
+}
+
+// Whether the value is a literal of builtin values, which runs no code of the project however it is read.
+pub(crate) fn holds_literals(value: &Expr) -> bool {
+    match value {
+        Expr::UnaryOp(ast::ExprUnaryOp { operand, .. }) => holds_literals(operand),
+        Expr::List(ast::ExprList { elts, .. })
+        | Expr::Tuple(ast::ExprTuple { elts, .. })
+        | Expr::Set(ast::ExprSet { elts, .. }) => elts.iter().all(holds_literals),
+        Expr::Dict(dict) => {
+            dict.items.iter().all(|item| item.key.as_ref().is_some_and(holds_literals) && holds_literals(&item.value))
+        }
+        _ => value.is_literal_expr(),
+    }
+}
+
+// The values a display holds, which a callee given the display may run forms on, as `sorted` compares them.
+pub(crate) fn elements(expr: &Expr) -> Option<Vec<&Expr>> {
+    match expr {
+        Expr::List(ast::ExprList { elts, .. })
+        | Expr::Tuple(ast::ExprTuple { elts, .. })
+        | Expr::Set(ast::ExprSet { elts, .. }) => Some(elts.iter().collect()),
+        Expr::Dict(dict) => Some(dict.iter_keys().flatten().chain(dict.iter_values()).collect()),
+        _ => None,
+    }
+}
+
+// Line numbers of offsets asked in order, counting line breaks only as far as the last one asked.
+pub(crate) struct Lines<'s> {
+    bytes: &'s [u8],
+    counted: usize,
+    line: u32,
+}
+
+impl<'s> Lines<'s> {
+    pub(crate) fn new(source: &'s str) -> Self {
+        Self { bytes: source.as_bytes(), counted: 0, line: 1 }
+    }
+
+    pub(crate) fn at(&mut self, offset: TextSize) -> u32 {
+        let to = offset.to_usize();
+        let bytes = self.bytes;
+        let breaks = memchr::memchr2_iter(b'\n', b'\r', &bytes[self.counted..to])
+            .filter(|&at| bytes[self.counted + at] == b'\n' || bytes.get(self.counted + at + 1) != Some(&b'\n'))
+            .count();
+        self.counted = to;
+        self.line += u32::try_from(breaks).expect("a file has fewer lines than a u32 counts");
+        self.line
+    }
+}
+
+// The name an expression is reached through, with the expression of the name, as `HS` of `HS.copy()[0].setup`.
+pub fn leading_name(expr: &Expr) -> Option<(&Expr, &str)> {
+    match expr {
+        Expr::Name(name) => Some((expr, name.id.as_str())),
+        Expr::Attribute(ast::ExprAttribute { value, .. }) | Expr::Subscript(ast::ExprSubscript { value, .. }) => {
+            leading_name(value)
+        }
+        Expr::Call(ast::ExprCall { func, .. }) => leading_name(func),
+        _ => None,
+    }
+}
+
+// A walk that counts the bodies of the functions, classes and lambdas it is in, whose `vars()` and `locals()` are not
+// the module's, while their headers run in the enclosing scope.
+pub(crate) trait ScopedWalk<'a>: Visitor<'a> {
+    fn scopes(&mut self) -> &mut u32;
+
+    fn scoped_body(&mut self, body: &'a [Stmt]) {
+        *self.scopes() += 1;
+        self.visit_body(body);
+        *self.scopes() -= 1;
+    }
+
+    fn visit_lambda(&mut self, lambda: &'a ast::ExprLambda) {
+        if let Some(parameters) = &lambda.parameters {
+            self.visit_parameters(parameters);
+        }
+        *self.scopes() += 1;
+        self.visit_expr(&lambda.body);
+        *self.scopes() -= 1;
+    }
+}
+
+// The key of a store into or a delete from the module's namespace dict, as `"NAME"` in `globals()["NAME"] = value`.
+pub(crate) enum NamespaceKey<'a> {
+    Name(&'a str),
+    Computed(&'a Expr),
+}
+
+// A call that gives the module's namespace dict, so that writing to it binds the module's names: `globals()`, and
+// `vars()` or `locals()` with no argument at module level. `is_builtin` tells whether a callee is the named builtin,
+// which each caller resolves its own way.
+pub(crate) fn is_namespace_call(expr: &Expr, module_level: bool, is_builtin: impl Fn(&Expr, &str) -> bool) -> bool {
+    expr.as_call_expr().is_some_and(|call| {
+        is_builtin(&call.func, "globals")
+            || module_level
+                && call.arguments.is_empty()
+                && (is_builtin(&call.func, "vars") || is_builtin(&call.func, "locals"))
+    })
+}
+
+pub(crate) fn namespace_key(
+    expr: &Expr,
+    module_level: bool,
+    is_builtin: impl Fn(&Expr, &str) -> bool,
+) -> Option<NamespaceKey<'_>> {
+    let Expr::Subscript(ast::ExprSubscript {
+        value, slice, ctx: ast::ExprContext::Store | ast::ExprContext::Del, ..
+    }) = expr
+    else {
+        return None;
+    };
+    is_namespace_call(value, module_level, is_builtin).then(|| match slice.as_string_literal_expr() {
+        Some(key) => NamespaceKey::Name(key.value.to_str()),
+        None => NamespaceKey::Computed(slice),
+    })
+}
+
+// What a `def` statement evaluates where it stands, its body waiting for a call: decorators, parameters and the return
+// annotation.
+pub fn visit_function_header<'a>(visitor: &mut impl Visitor<'a>, function: &'a ast::StmtFunctionDef) {
+    for decorator in &function.decorator_list {
+        visitor.visit_decorator(decorator);
+    }
+    visitor.visit_parameters(&function.parameters);
+    if let Some(returns) = &function.returns {
+        visitor.visit_annotation(returns);
+    }
+}
+
+// What a `class` statement evaluates before its body: decorators, then bases and keywords.
+pub fn visit_class_header<'a>(visitor: &mut impl Visitor<'a>, class: &'a ast::StmtClassDef) {
+    for decorator in &class.decorator_list {
+        visitor.visit_decorator(decorator);
+    }
+    if let Some(arguments) = &class.arguments {
+        visitor.visit_arguments(arguments);
     }
 }
 
@@ -1024,6 +1200,11 @@ pub fn is_type_checking_name(test: &Expr) -> bool {
     }
 }
 
+// The qualified names of the constant that only type checkers take as true. A local flag of the same name can be true
+// at run time.
+pub(crate) const TYPE_CHECKING_CONSTANTS: [&[&str]; 2] =
+    [&["typing", "TYPE_CHECKING"], &["typing_extensions", "TYPE_CHECKING"]];
+
 pub(crate) fn is_stdlib_root(minor: u8, module: &str) -> bool {
     ruff_python_stdlib::sys::is_known_standard_library(minor, top_level(module))
 }
@@ -1079,8 +1260,75 @@ pub fn last_segment(expr: &Expr) -> Option<&str> {
     UnqualifiedName::from_expr(expr)?.segments().last().copied()
 }
 
+// Each binary operator's methods: on the left operand, the reflected one on the right, and the in-place one.
+pub(crate) const OPERATOR_DUNDERS: [(ast::Operator, [&str; 3]); 13] = [
+    (ast::Operator::Add, ["__add__", "__radd__", "__iadd__"]),
+    (ast::Operator::Sub, ["__sub__", "__rsub__", "__isub__"]),
+    (ast::Operator::Mult, ["__mul__", "__rmul__", "__imul__"]),
+    (ast::Operator::MatMult, ["__matmul__", "__rmatmul__", "__imatmul__"]),
+    (ast::Operator::Div, ["__truediv__", "__rtruediv__", "__itruediv__"]),
+    (ast::Operator::Mod, ["__mod__", "__rmod__", "__imod__"]),
+    (ast::Operator::Pow, ["__pow__", "__rpow__", "__ipow__"]),
+    (ast::Operator::LShift, ["__lshift__", "__rlshift__", "__ilshift__"]),
+    (ast::Operator::RShift, ["__rshift__", "__rrshift__", "__irshift__"]),
+    (ast::Operator::BitOr, ["__or__", "__ror__", "__ior__"]),
+    (ast::Operator::BitXor, ["__xor__", "__rxor__", "__ixor__"]),
+    (ast::Operator::BitAnd, ["__and__", "__rand__", "__iand__"]),
+    (ast::Operator::FloorDiv, ["__floordiv__", "__rfloordiv__", "__ifloordiv__"]),
+];
+
+pub(crate) const COMPARISON_DUNDERS: [&str; 6] = ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"];
+
+// Whether a `with` statement enters `warnings.catch_warnings()`, which restores the warning filters on exit; `calls`
+// tells whether a callee is the named callable, which each caller resolves its own way.
+pub(crate) fn catches_warnings(items: &[ast::WithItem], calls: impl Fn(&Expr, &str) -> bool) -> bool {
+    items
+        .iter()
+        .any(|item| matches!(&item.context_expr, Expr::Call(call) if calls(&call.func, "warnings.catch_warnings")))
+}
+
+// The exception classes whose handler catches the `ImportError` a missing module raises.
+pub(crate) const IMPORT_ERROR_CATCHERS: [&str; 4] =
+    ["BaseException", "Exception", "ImportError", "ModuleNotFoundError"];
+
+// Whether the handlers of a `try` statement catch the `ImportError` a missing module raises: a bare `except`, or one
+// naming a class of `IMPORT_ERROR_CATCHERS`, through any module.
+pub(crate) fn handles_import_error(handlers: &[ast::ExceptHandler]) -> bool {
+    handlers.iter().any(|ast::ExceptHandler::ExceptHandler(handler)| handler.type_.is_none())
+        || extract_handled_exceptions(handlers)
+            .into_iter()
+            .any(|handled| last_segment(handled).is_some_and(|name| IMPORT_ERROR_CATCHERS.contains(&name)))
+}
+
 pub fn last_dotted_segment(dotted: &str) -> &str {
     dotted.rsplit_once('.').map_or(dotted, |(_, last)| last)
+}
+
+// The standard library's enum bases, whose members' `name` is a `str` the enum machinery sets.
+pub const ENUM_BASES: [&str; 6] =
+    ["enum.Enum", "enum.Flag", "enum.IntEnum", "enum.IntFlag", "enum.ReprEnum", "enum.StrEnum"];
+
+// A module and each package that holds it, the deepest first, as importing it loads them all.
+pub fn module_and_packages(module: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(module), |module| module.rsplit_once('.').map(|(package, _)| package))
+}
+
+// Whether `module` is `package` or a module inside it.
+pub(crate) fn is_within(module: &str, package: &str) -> bool {
+    module.strip_prefix(package).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+// The class whose `__subclasses__` the expression gets, as `cls.__subclasses__` or `getattr(cls, "__subclasses__")`,
+// with `is_getattr` telling whether a callee is the builtin, which each caller resolves its own way.
+pub(crate) fn subclasses_receiver(expr: &Expr, is_getattr: impl Fn(&Expr) -> bool) -> Option<&Expr> {
+    match expr {
+        Expr::Attribute(ast::ExprAttribute { value, attr, .. }) if attr.as_str() == "__subclasses__" => Some(value),
+        Expr::Call(ast::ExprCall { func, arguments, .. }) if is_getattr(func) => match &arguments.args[..] {
+            [class, Expr::StringLiteral(name), ..] if name.value.to_str() == "__subclasses__" => Some(class),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 pub fn single_assignment(stmt: &Stmt) -> Option<(&ast::ExprName, Option<&Expr>, &Expr)> {
@@ -1099,4 +1347,25 @@ pub fn yields(body: &[Stmt]) -> bool {
     let mut visitor = ReturnVisitor::default();
     visitor.visit_body(body);
     visitor.is_generator
+}
+
+#[cfg(test)]
+mod tests {
+    use ruff_source_file::LineIndex;
+    use test_case::test_case;
+
+    use super::*;
+
+    #[test_case("a\nb\nc\n" ; "line_feeds")]
+    #[test_case("a\r\nb\r\nc\r\n" ; "carriage_return_line_feeds")]
+    #[test_case("a\rb\rc\r" ; "carriage_returns")]
+    fn lines_count_like_the_line_index(source: &str) {
+        let offsets: Vec<TextSize> =
+            source.char_indices().map(|(at, _)| TextSize::try_from(at).expect("short")).collect();
+        let index = LineIndex::from_source_text(source);
+        let expected: Vec<u32> =
+            offsets.iter().map(|at| u32::try_from(index.line_index(*at).get()).expect("few lines")).collect();
+        let mut lines = Lines::new(source);
+        assert_eq!(offsets.into_iter().map(|at| lines.at(at)).collect::<Vec<_>>(), expected);
+    }
 }

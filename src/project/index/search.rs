@@ -120,12 +120,21 @@ impl SearchRoots {
 
     pub fn new<'a>(settings: &ruff_workspace::Settings, packages: impl IntoIterator<Item = PackageRoot<'a>>) -> Self {
         let mut roots: Vec<PathBuf> = settings.linter.src.iter().filter(|path| path.is_dir()).cloned().collect();
-        for root in packages.into_iter().filter_map(|package| package.path().parent()) {
-            if !roots.iter().any(|known| known == root) {
+        let parents: Vec<&Path> = packages.into_iter().filter_map(|package| package.path().parent()).collect();
+        let known: FxHashSet<&Path> = parents.iter().copied().collect();
+        for &root in &parents {
+            // A package under a directory of packages alone, as `jaraco/text` in a vendor root that holds `jaraco`, is
+            // imported through that namespace; a directory with scripts of its own, as `tests`, is where they run.
+            let namespace = root.parent().is_some_and(|above| known.contains(above)) && !holds_scripts(root);
+            if !namespace && !roots.iter().any(|known| known == root) {
                 roots.push(root.to_path_buf());
             }
         }
         Self { roots, python_version: settings.linter.unresolved_target_version.linter_version() }
+    }
+
+    pub fn is_root(&self, directory: &Path) -> bool {
+        self.roots.iter().any(|root| root == directory)
     }
 
     pub fn startup_names(&self) -> Vec<String> {
@@ -156,6 +165,14 @@ impl SearchRoots {
             })
             .collect()
     }
+}
+
+fn holds_scripts(directory: &Path) -> bool {
+    fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .any(|entry| Path::new(&entry.file_name()).extension().is_some_and(|extension| extension == "py"))
 }
 
 fn collect_module_names(

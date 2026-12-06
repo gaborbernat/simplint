@@ -1,6 +1,7 @@
 mod cli;
 mod fix;
 mod layout;
+mod lazy_kinds;
 #[cfg(all(test, unix))]
 mod limits;
 mod lint;

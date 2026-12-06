@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use ruff_linter::registry::{Rule as RuffRule, RuleSet as RuffRuleSet};
-use ruff_linter::rules::flake8_tidy_imports::settings::ApiBan;
+use ruff_linter::rules::flake8_tidy_imports::settings::{ApiBan, ImportSelection, ImportSelector};
 use ruff_linter::rules::pep8_naming::settings::IgnoreNames;
 use ruff_macros::CacheKey;
 use ruff_python_ast::PythonVersion;
@@ -12,6 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::lint::registry::RuleSet;
 use crate::settings::Settings;
+use crate::syntax::is_within;
 
 #[derive(Clone)]
 pub struct FileSettings<'a> {
@@ -67,6 +68,8 @@ pub struct FromRuff<'a> {
     pub(crate) max_bool_expr: usize,
     // The modules and members Ruff's TID251 bans, by qualified name.
     pub(crate) banned_api: &'a FxHashMap<String, ApiBan>,
+    // The imports Ruff's TID254 requires to stay eager.
+    ban_lazy: &'a ImportSelector,
     // The builtin names Ruff's flake8-builtins rules, as its A004, let a binding shadow.
     pub(crate) builtins_ignorelist: &'a [String],
     // The imports Ruff's F401 never reports: those isort requires and those pyflakes allows unused.
@@ -114,6 +117,7 @@ impl<'a> FromRuff<'a> {
             max_statements_in_try: settings.linter.pylint.max_statements_in_try,
             max_bool_expr: settings.linter.pylint.max_bool_expr,
             banned_api: &settings.linter.flake8_tidy_imports.banned_api,
+            ban_lazy: &settings.linter.flake8_tidy_imports.ban_lazy,
             builtins_ignorelist: &settings.linter.flake8_builtins.ignorelist,
             required_imports: &settings.linter.isort.required_imports,
             allowed_unused_imports: &settings.linter.pyflakes.allowed_unused_imports,
@@ -127,5 +131,71 @@ impl<'a> FromRuff<'a> {
     // Whether Ruff runs `rule` in this project, so a rule that Ruff covers leaves the case to it.
     pub(crate) fn ruff_runs(&self, rule: RuffRule) -> bool {
         self.ruff_rules.contains(rule)
+    }
+
+    // Whether TID254 reports a lazy import of `module`, or of `member` from it, under `ban-lazy`. Ruff keeps its
+    // matcher private, so this follows it: an `exclude` entry wins, the module matches an entry that is it or a package
+    // of it, a member only the entry of its full name, and `"all"` checks a `from` import's module but none of its
+    // members.
+    pub(crate) fn bans_lazy(&self, module: &str, member: Option<&str>) -> bool {
+        let names = |entry: &str, member: Option<&str>| match member {
+            None => is_within(module, entry),
+            Some(member) => {
+                entry.strip_prefix(module).and_then(|rest| rest.strip_prefix('.')).is_some_and(|rest| rest == member)
+            }
+        };
+        let selected = |member: Option<&str>| {
+            !self.ban_lazy.exclude().iter().any(|entry| names(entry, member))
+                && match self.ban_lazy.include() {
+                    ImportSelection::All(_) => member.is_none(),
+                    ImportSelection::Imports(entries) => entries.iter().any(|entry| names(entry, member)),
+                }
+        };
+        selected(None) || member.is_some_and(|member| selected(Some(member)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use ruff_linter::rules::flake8_tidy_imports::settings::{
+        AllImports, ImportSelection, ImportSelector, ImportSelectorSettings,
+    };
+    use test_case::test_case;
+
+    use super::FromRuff;
+
+    fn all_but(exclude: &[&str]) -> ImportSelector {
+        let exclude = exclude.iter().map(ToString::to_string).collect();
+        ImportSelector::Settings(ImportSelectorSettings { include: ImportSelection::All(AllImports::All), exclude })
+    }
+
+    fn only(include: &[&str], exclude: &[&str]) -> ImportSelector {
+        let include = ImportSelection::Imports(include.iter().map(ToString::to_string).collect());
+        ImportSelector::Settings(ImportSelectorSettings {
+            include,
+            exclude: exclude.iter().map(ToString::to_string).collect(),
+        })
+    }
+
+    // The first cases follow Ruff's own TID254 tests: `lazy_import_mismatch_ban_lazy`, `_exclude` and `_dotted`.
+    #[test_case(all_but(&["sitecustomize"]), "sitecustomize", None, false ; "all_excluded_module")]
+    #[test_case(all_but(&["sitecustomize"]), "typing", None, true ; "all_module")]
+    #[test_case(all_but(&["sitecustomize"]), "foo", Some("bar"), true ; "all_from_module")]
+    #[test_case(only(&["foo.bar"], &[]), "foo", None, false ; "dotted_parent")]
+    #[test_case(only(&["foo.bar"], &[]), "foo.bar", None, true ; "dotted_module")]
+    #[test_case(only(&["foo.bar"], &[]), "foo", Some("bar"), true ; "dotted_member")]
+    #[test_case(only(&["foo.bar"], &[]), "foo", Some("baz"), false ; "dotted_other_member")]
+    #[test_case(all_but(&["pkg.target"]), "pkg.target", Some("Thing"), false ; "all_skips_excluded_module_members")]
+    #[test_case(all_but(&["pkg.target.Thing"]), "pkg.target", Some("Thing"), true ; "all_member_exclude_keeps_module")]
+    #[test_case(only(&["foo"], &[]), "foo.bar", None, true ; "package_entry")]
+    #[test_case(only(&["foo"], &[]), "foobar", None, false ; "prefix_that_is_no_package")]
+    #[test_case(only(&["foo"], &["foo.bar"]), "foo.bar", None, false ; "excluded_submodule")]
+    #[test_case(only(&["foo.bar"], &["foo.bar"]), "foo", Some("bar"), false ; "excluded_member")]
+    fn bans_lazy_matches_tid254(ban_lazy: ImportSelector, module: &str, member: Option<&str>, banned: bool) {
+        let mut settings = ruff_workspace::Settings::default();
+        settings.linter.flake8_tidy_imports.ban_lazy = ban_lazy;
+        assert_eq!(FromRuff::of(&settings, Path::new("module.py"), None).bans_lazy(module, member), banned);
     }
 }

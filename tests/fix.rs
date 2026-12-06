@@ -905,3 +905,46 @@ fn fixes_needing_more_passes_than_the_loop_allows_leave_the_source() {
 
     assert_eq!((stdout, stderr.contains("Failed to converge after 100 iterations")), (source, true), "{stderr}");
 }
+
+// A run with no lazy import yet has the load facts when a fix may write the first one, so the fix leaves a module with
+// load effects eager rather than making it lazy for `side-effect-lazy-import` to report and the next pass to undo.
+#[test_case(
+    "SMP306,SMP318",
+    "requires-python = \">=3.15\"\n",
+    "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.target import Thing\n\n\n\
+     def first(values: Thing) -> int:\n    return 0\n",
+    "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.target import Thing\n\n\n\
+     def first(values: Thing) -> int:\n    return 0\n" ;
+    "type_checking_import_kept"
+)]
+#[test_case(
+    "SMP314,SMP318",
+    "requires-python = \">=3.10\"\n\n[tool.simplint.imports]\nrequire-lazy-modules = true\n",
+    "import pkg.target\nimport json\n\n\ndef first() -> object:\n    return pkg.target.Thing, json\n",
+    "__lazy_modules__ = [\"json\"]\n\nimport pkg.target\nimport json\n\n\ndef first() -> object:\n    \
+     return pkg.target.Thing, json\n" ;
+    "module_left_out_of_lazy_modules"
+)]
+fn fix_never_makes_a_module_with_load_effects_lazy(select: &str, settings: &str, main: &str, fixed: &str) {
+    let pyproject = format!("[project]\nname = \"x\"\n{settings}");
+    let with_target = |target: &str| {
+        project(&[
+            ("pyproject.toml", &pyproject),
+            ("main.py", main),
+            ("pkg/__init__.py", ""),
+            ("pkg/target.py", target),
+        ])
+    };
+    let root = with_target("import os\n\nos.environ[\"X\"] = \"1\"\n\n\nclass Thing:\n    pass\n");
+    let harmless = with_target("class Thing:\n    pass\n");
+    let fixing = select.split(',').next().expect("a rule");
+
+    let (_, stdout, _) = check(root.path(), &["--fix", "--unsafe-fixes", "--select", select]);
+    let control = check(harmless.path(), &["--select", fixing]).1;
+
+    assert_eq!(
+        (read(root.path(), "main.py"), stdout.contains("SMP318"), control.contains(&format!("{fixing} "))),
+        (fixed.to_owned(), false, true),
+        "{stdout}{control}"
+    );
+}

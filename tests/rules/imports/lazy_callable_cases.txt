@@ -1,0 +1,531 @@
+=== noise/decorated_closure_called: func(1, 2)
+=== noise/decorated_closure_factory_called_elsewhere: defer("ne")(func)(1, 2)
+reports SMP319:unknown-object,SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/common.py
+REGISTRY = []
+
+
+def defer(name):
+    def wrapper(method):
+        return _defer(method, name)
+
+    return wrapper
+
+
+def _defer(method, name):
+    def new_method(self, other):
+        REGISTRY.append(name)
+        return method(self, other)
+
+    return new_method
+--- pkg/target.py
+import operator
+
+from pkg.common import defer
+
+
+def compare_op(op):
+    @defer(op.__name__)
+    def func(self, other):
+        return op(self, other)
+
+    $
+    return func
+
+
+class Categorical:
+    __eq__ = compare_op(operator.eq)
+=== noise/decorated_closure_applied_changes
+reports SMP319:unsafe-function-call; by default SMP319:unsafe-function-call
+--- pkg/common.py
+REGISTRY = []
+
+
+def defer(name):
+    def wrapper(method):
+        REGISTRY.append(name)
+        return method
+
+    return wrapper
+--- pkg/target.py
+import operator
+
+from pkg.common import defer
+
+
+def compare_op(op):
+    @defer(op.__name__)
+    def func(self, other):
+        return op(self, other)
+
+    return func
+
+
+class Categorical:
+    __eq__ = compare_op(operator.eq)
+=== s4/property_global_instance
+reports SMP319:unsafe-function-call
+--- pkg/conf.py
+LOG = []
+
+
+class Conf:
+    @property
+    def value(self):
+        LOG.append(1)
+        return 1
+
+
+CONF = Conf()
+--- pkg/helper.py
+from pkg.conf import CONF
+
+
+def f():
+    return CONF.value
+--- pkg/target.py
+from pkg.helper import f
+
+f()
+=== s5/m_lambda_called
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+(lambda: f())()
+=== s5/m_own_dataclass_post_init
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+import dataclasses
+from pkg.other import f
+@dataclasses.dataclass
+class D:
+    x: int = 1
+    def __post_init__(self):
+        f()
+D()
+=== s5/m_own_property
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+REG = []
+def f():
+    REG.append(1)
+--- pkg/target.py
+from pkg.other import f
+class C:
+    @property
+    def p(self):
+        f()
+        return 1
+X = C().p
+=== s5/m_staticmethod
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+REG = []
+class C:
+    @staticmethod
+    def sm():
+        REG.append(1)
+--- pkg/target.py
+from pkg.other import C
+C.sm()
+=== s6/b_mod_type_self_cls
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    @classmethod
+    def setup(cls):
+        LOG.append(1)
+--- pkg/target.py
+from pkg.other import H
+type(H()).setup()
+=== s6/b_mod_classmethod_alias
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    @classmethod
+    def setup(cls):
+        LOG.append(1)
+setup = H.setup
+--- pkg/target.py
+from pkg.other import setup
+setup()
+=== s6/b_mod_staticmethod_via_inst
+reports SMP319:unsafe-function-call
+--- pkg/other.py
+LOG = []
+class H:
+    @staticmethod
+    def setup():
+        LOG.append(1)
+INST = H()
+--- pkg/target.py
+from pkg.other import INST
+f = INST.setup
+f()
+=== leak/d_property_getter
+reports SMP319:unsafe-method-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+class C:
+    @property
+    @deco
+    def p(self):
+        return 1
+INST = C.__new__(C)
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import INST
+INST.p
+=== leak/e_flag_or_binop_missing
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import enum
+LOG = []
+class Perm(enum.Flag):
+    R = 1
+    W = 2
+    @classmethod
+    def _missing_(cls, value):
+        LOG.append("missing")
+        return super()._missing_(value)
+--- pkg/target.py
+from pkg.other import Perm
+Perm.R | Perm.W
+=== leak/e_flag_or_in_function
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg.other import Perm
+def run():
+    return Perm.R | Perm.W
+--- pkg/other.py
+import enum
+LOG = []
+class Perm(enum.Flag):
+    R = 1
+    W = 2
+    @classmethod
+    def _missing_(cls, value):
+        LOG.append("missing")
+        return super()._missing_(value)
+--- pkg/target.py
+from pkg.helper import run
+run()
+=== gap/samples_stored_callable_counted_as_called
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from dataclasses import dataclass
+from typing import Callable
+
+_SEEN = []
+
+
+def fetch(url):
+    _SEEN.append(url)
+    return url
+
+
+@dataclass(frozen=True)
+class Kind:
+    fetch: Callable[[str], str]
+
+
+def table():
+    return {"python": Kind(fetch=fetch)}
+--- pkg/target.py
+from pkg.helper import table
+
+ECOSYSTEMS = table()
+
+=== gap/leak_d_alias_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+g = f
+g()
+
+=== gap/leak_d_class_body
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+class K:
+    x = f()
+
+=== gap/leak_d_control_direct_call: f()
+=== gap/leak_d_lambda: (lambda: f())()
+=== gap/leak_d_listcomp: [f() for _ in (1,)]
+=== gap/leak_d_wrapper_dict_dispatch: {"f": f}["f"]()
+=== gap/leak_d_wrapper_ifexp: (f if True else None)()
+=== gap/leak_d_wrapper_walrus: (g := f)()
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+$
+
+=== gap/leak_d_decorated_class_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(cls):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return cls(*args, **kwargs)
+    return wrapper
+@deco
+class K:
+    pass
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import K
+K()
+
+=== gap/leak_d_factory_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def factory(tag):
+    def deco(function):
+        def wrapper(*args, **kwargs):
+            other.LOG.append(tag)
+            return function(*args, **kwargs)
+        return wrapper
+    return deco
+@factory("t")
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+g = f
+g()
+
+=== gap/leak_d_getattr_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg import helper
+getattr(helper, "f")()
+
+=== gap/leak_d_map: list(map(f, [1]))
+=== gap/leak_d_sorted_key: sorted([2, 1], key=f)
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f(x):
+    return x
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+$
+
+=== gap/leak_d_method_call
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+class C:
+    @deco
+    def m(self):
+        return 1
+INST = C.__new__(C)
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import INST
+INST.m()
+
+=== gap/leak_d_partial
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+import functools
+from pkg.helper import f
+functools.partial(f)()
+
+=== gap/leak_d_wrapper_in_function_map
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        return function(*args, **kwargs)
+    return wrapper
+@deco
+def f(x):
+    return x
+def run():
+    return list(map(f, [1]))
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import run
+run()
+
+=== gap/leak_e_enum_name_property
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = "r"
+    @property
+    def name(self):
+        LOG.append("name")
+        return "RED"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.name.lower()
+
+=== gap/leak_e_enum_value_property
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+import enum
+LOG = []
+class Color(enum.Enum):
+    RED = "r"
+    @property
+    def value(self):
+        LOG.append("value")
+        return "r"
+--- pkg/target.py
+from pkg.other import Color
+Color.RED.value.upper()
+
+=== gap/leak_z_closure_generator_wrapper
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def deco(function):
+    def wrapper(*args, **kwargs):
+        other.LOG.append("wrapper")
+        yield function(*args, **kwargs)
+    return wrapper
+@deco
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+list(f())
+
+=== gap/leak_z_closure_nested_two_levels
+reports SMP319:unsafe-function-call
+--- pkg/helper.py
+from pkg import other
+def outer(function):
+    def middle(*args):
+        def inner():
+            other.LOG.append("inner")
+            return function(*args)
+        return inner
+    return middle
+@outer
+def f():
+    return 1
+--- pkg/other.py
+LOG = []
+--- pkg/target.py
+from pkg.helper import f
+f()()
+
+=== gap/holes_k_property_plain_value
+reports SMP319:unsafe-method-call
+--- pkg/other.py
+LOG = []
+class C:
+    @property
+    def p(self):
+        LOG.append("p")
+        return 1
+INST = C()
+--- pkg/target.py
+from pkg.other import INST
+X = INST.p + 1

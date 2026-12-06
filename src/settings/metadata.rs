@@ -6,6 +6,7 @@ use ruff_python_ast::PythonVersion;
 use rustc_hash::FxHashSet;
 use serde::Deserialize;
 
+use crate::settings::Python;
 use crate::settings::environment::installed_modules;
 use crate::syntax::top_level;
 
@@ -45,9 +46,14 @@ pub(super) struct ProjectTable {
 
 impl ProjectMetadata {
     // `[dependency-groups]` sits outside `[project]`, so it comes separately. Its `include-group` tables name no
-    // requirement and are skipped. The environment in `dirs` tells the modules a requirement installs under another
-    // name.
-    pub(super) fn of(project: ProjectTable, groups: &BTreeMap<String, Vec<toml::Value>>, dirs: &[&Path]) -> Self {
+    // requirement and are skipped. The environment `python` finds for `root` tells the modules a requirement installs
+    // under another name.
+    pub(super) fn of(
+        project: ProjectTable,
+        groups: &BTreeMap<String, Vec<toml::Value>>,
+        python: Option<&Python>,
+        root: &Path,
+    ) -> Self {
         let groups: Vec<&str> = groups.values().flatten().filter_map(toml::Value::as_str).collect();
         let specs = || project.dependencies.iter().chain(project.optional_dependencies.values().flatten());
         let distributions: FxHashSet<String> = specs()
@@ -55,7 +61,7 @@ impl ProjectMetadata {
             .chain(groups.iter().copied())
             .map(|spec| canonical_name(distribution_name(spec)))
             .collect();
-        let installed = installed_modules(dirs, &distributions);
+        let installed = installed_modules(python, root, &distributions);
         let modules = |spec: &str| {
             let mut names = import_names(spec);
             names.extend(installed.get(&canonical_name(distribution_name(spec))).into_iter().flatten().cloned());

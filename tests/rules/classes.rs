@@ -48,8 +48,57 @@ fn fixed_source(files: &[(&str, &str)], select: &str, file: &str) -> String {
 #[test_case("missing-override", "mo_child.py", None ; "missing_override")]
 #[test_case("missing-override", "mo_child.py", Some("py311") ; "missing_override_py311")]
 #[test_case("missing-override", "mo_shadowed.py", None ; "missing_override_shadowed_name")]
+#[test_case("missing-override", "mo_generic.py", None ; "missing_override_generic_base")]
 fn rule(rule: &str, fixture: &str, target_version: Option<&str>) {
     common::assert_rule_snapshot(rule, fixture, target_version.unwrap_or("py314"));
+}
+
+// The comparison and binary operator methods, for which `NotImplemented` lets Python try the other operand; an in-place
+// or unary method has no other operand to try.
+#[test]
+fn rejected_operand_checks_each_operator_method() {
+    let methods = [
+        "__eq__",
+        "__ne__",
+        "__lt__",
+        "__le__",
+        "__gt__",
+        "__ge__",
+        "__add__",
+        "__sub__",
+        "__mul__",
+        "__matmul__",
+        "__truediv__",
+        "__floordiv__",
+        "__mod__",
+        "__divmod__",
+        "__pow__",
+        "__lshift__",
+        "__rshift__",
+        "__and__",
+        "__xor__",
+        "__or__",
+        "__radd__",
+        "__rsub__",
+        "__rmul__",
+        "__rmatmul__",
+        "__rtruediv__",
+        "__rfloordiv__",
+        "__rmod__",
+        "__rdivmod__",
+        "__rpow__",
+        "__rlshift__",
+        "__rrshift__",
+        "__rand__",
+        "__rxor__",
+        "__ror__",
+    ];
+    let body =
+        "(self, other):\n        if not isinstance(other, Point):\n            return False\n        return True\n\n";
+    let checked: Vec<String> =
+        methods.iter().chain(&["__iadd__", "__imatmul__"]).map(|method| format!("    def {method}{body}")).collect();
+    let root = common::project(&[("point.py", &format!("__all__ = []\n\n\nclass Point:\n{}", checked.concat()))]);
+    common::assert_report_count(root.path(), "SMP709", methods.len());
 }
 
 // Freezing a public dataclass restricts assignment. Slots can also break callers that add attributes.

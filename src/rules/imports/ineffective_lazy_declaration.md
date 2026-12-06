@@ -185,6 +185,3 @@ removing it would make the other modules eager too.
   [`lazy-import-immediately-resolved`](https://docs.astral.sh/ruff/rules/lazy-import-immediately-resolved/) (`TID255`)
   reports a lazy import that module-level code uses at once, including imports deferred by a literal `__lazy_modules__`
   declaration.
-- **[Lifeguard](https://github.com/meta/Lifeguard):** finds module-level side effects that break when a module loads
-  lazily, across a whole project. This rule checks only that each declaration in a file matches an import the file
-  defers.

@@ -5,8 +5,8 @@ use std::fs;
 use test_case::test_case;
 
 use common::{
-    PASSED, SECTION, SINGLE_X, UNPARSED, check, check_with_stdin, empty_project, project, read, simplint,
-    simplint_with_stdin,
+    LAZY_PYPROJECT, PASSED, SECTION, SINGLE_X, UNPARSED, check, check_with_stdin, empty_project, project, read,
+    simplint, simplint_with_stdin,
 };
 
 #[test]
@@ -446,4 +446,122 @@ fn check_warns_about_a_missing_path_while_io_error_is_off() {
         (code, stdout, stderr),
         (0, PASSED.to_owned(), format!("warning: Encountered error: {}\n", missing_file_message()))
     );
+}
+
+const IMPORTER: (&str, &str) = ("pkg/app/a.py", "lazy import pkg.b\n\n\ndef use():\n    return pkg.b\n");
+const REGISTERS: &[(&str, &str)] = &[("pkg/b.py", "import atexit\n\natexit.register(print)\n")];
+const INSTALLS: &[(&str, &str)] = &[
+    ("pkg/b.py", "from pkg.reg import install\n\ninstall()\n"),
+    ("pkg/reg.py", "STATE = []\n\n\ndef install():\n    STATE.append(1)\n"),
+];
+fn registered() -> String {
+    let effects = "`pkg/b.py:3` `ignore:atexit.register:process-call:pkg.b`: calls `atexit.register`";
+    common::native(&format!("pkg/app/a.py:1:13: SMP318 {}", common::deferred_message("pkg.b", effects)))
+}
+
+fn installed() -> String {
+    let effects = "`pkg.reg.install` (call at `pkg/b.py:3`; changes `pkg.reg.STATE`) \
+                   `ignore:pkg.reg.install:unsafe-function-call:pkg.b`";
+    common::native(&format!("pkg/app/a.py:1:13: SMP319 {}", common::uncertain_message("pkg.b", effects)))
+}
+
+const PROJECT_DECORATOR: &[(&str, &str)] = &[
+    ("pkg/b.py", "from pkg.compat import deco\n\n\n@deco\ndef run():\n    pass\n"),
+    ("pkg/compat.py", "def deco(function):\n    return function\n"),
+];
+const THIRD_PARTY_DECORATOR: &[(&str, &str)] =
+    &[("pkg/b.py", "from somelib import deco\n\n\n@deco\ndef run():\n    pass\n")];
+
+// A project whose `pkg/app/a.py` lazily imports `pkg.b`, with `modules` beside it.
+fn lazy_project(settings: &str, modules: &[(&str, &str)]) -> tempfile::TempDir {
+    let pyproject = format!("{LAZY_PYPROJECT}{settings}");
+    let base = [("pyproject.toml", pyproject.as_str()), ("pkg/__init__.py", ""), ("pkg/app/__init__.py", ""), IMPORTER];
+    project(&[&base[..], modules].concat())
+}
+
+// What the run reports for `pkg/app/a.py`, which standard input stands for when `args` reads it.
+fn importer_reports(root: &std::path::Path, args: &[&str]) -> Vec<String> {
+    let stdout = check_with_stdin(root, &[&["--no-cache", "--select", "SMP318,SMP319"], args].concat(), IMPORTER.1).1;
+    let importer = format!("{}:", common::native(IMPORTER.0));
+    stdout.lines().filter(|line| line.starts_with(&importer)).map(str::to_owned).collect()
+}
+
+// A run reads the project modules a named file's lazy imports reach, so the file gets the reports of the whole tree.
+#[test_case(REGISTERS, &["."], &registered() ; "side_effect_whole_tree")]
+#[test_case(REGISTERS, &["pkg/app/a.py"], &registered() ; "side_effect_single_file")]
+#[test_case(REGISTERS, &["pkg/app/a.py", "pkg/__init__.py"], &registered() ; "side_effect_two_files")]
+#[test_case(REGISTERS, &["pkg/app"], &registered() ; "side_effect_subdirectory")]
+#[test_case(INSTALLS, &["."], &installed() ; "uncertain_whole_tree")]
+#[test_case(INSTALLS, &["pkg/app/a.py"], &installed() ; "uncertain_single_file")]
+#[test_case(INSTALLS, &["pkg/app/a.py", "pkg/b.py"], &installed() ; "uncertain_two_files")]
+#[test_case(INSTALLS, &["pkg/app"], &installed() ; "uncertain_subdirectory")]
+fn named_file_gets_the_lazy_reports_of_the_whole_tree(modules: &[(&str, &str)], named: &[&str], expected: &str) {
+    let root = lazy_project("", modules);
+    assert_eq!(importer_reports(root.path(), named), [expected]);
+}
+
+// Code of a module the run does not name is read, so it can be proven harmless; one outside the project stays unread.
+#[test_case(PROJECT_DECORATOR, &["pkg/app/a.py", "pkg/b.py"] ; "project_decorator_two_files")]
+#[test_case(PROJECT_DECORATOR, &["pkg/app/a.py"] ; "project_decorator_single_file")]
+#[test_case(THIRD_PARTY_DECORATOR, &["pkg/app/a.py"] ; "third_party_decorator")]
+fn named_file_gets_no_report_for_code_the_whole_tree_proves_harmless(modules: &[(&str, &str)], named: &[&str]) {
+    let root = lazy_project("", modules);
+    assert_eq!(importer_reports(root.path(), named), Vec::<String>::new());
+}
+
+#[test]
+fn stdin_gets_the_lazy_reports_of_the_file_it_stands_for() {
+    let root = lazy_project("", REGISTERS);
+    let args = ["--no-cache", "--select", "SMP318", "--stdin-filename", &common::native(IMPORTER.0), "-"];
+    let stdout = check_with_stdin(root.path(), &args, IMPORTER.1).1;
+    assert_eq!(stdout, format!("{}\nFound 1 error.\n", registered()));
+}
+
+// A reached module that cannot be read stays out of the index, as in a run of the whole tree.
+#[cfg(unix)]
+#[test_case(&["pkg/app/a.py"] ; "single_file")]
+#[test_case(&["--stdin-filename", "pkg/app/a.py", "-"] ; "standard_input")]
+fn unreadable_module_a_lazy_import_reaches_is_left_out(named: &[&str]) {
+    let root = lazy_project("", REGISTERS);
+    common::set_mode(&root.path().join("pkg/b.py"), 0o000);
+    let whole = importer_reports(root.path(), &["."]);
+    assert_eq!((importer_reports(root.path(), named), whole.is_empty()), (whole, true));
+}
+
+// A module of a nested project is indexed with that project's files, so a lazy import that reaches one gets its
+// reports from neither run.
+#[test]
+fn lazy_import_of_a_nested_project_module_reports_alike_from_standard_input() {
+    let root = lazy_project(
+        "",
+        &[
+            ("pkg/b.py", "lazy import tests.helper\n"),
+            ("tests/conf.py", ""),
+            ("tests/__init__.py", ""),
+            ("tests/helper.py", REGISTERS[0].1),
+        ],
+    );
+    let whole = importer_reports(root.path(), &["."]);
+    let from_stdin = importer_reports(root.path(), &["--stdin-filename", &common::native(IMPORTER.0), "-"]);
+    assert_eq!((from_stdin, whole.is_empty()), (whole, true));
+}
+
+// A reached module is read with the settings of the project file above it, so a broken one fails the run.
+#[test_case(&["pkg/app"], "" ; "subdirectory")]
+#[test_case(&["--stdin-filename", "pkg/app/a.py", "-"], IMPORTER.1 ; "standard_input")]
+fn reached_module_under_a_broken_pyproject_is_an_error(target: &[&str], stdin: &str) {
+    let root = lazy_project("", &[("pkg/b/pyproject.toml", "[project\n"), ("pkg/b/__init__.py", REGISTERS[0].1)]);
+    let args = [&["--no-cache", "--select", "SMP318"], target].concat();
+    let (code, _, stderr) = check_with_stdin(root.path(), &args, stdin);
+    assert_eq!((code, stderr.contains("Failed to parse")), (2, true), "{stderr}");
+}
+
+// An excluded module still runs when imported, so its load effects count; only the linting leaves it out. A file of
+// the run that does not parse changes nothing.
+#[test_case(&["."] ; "whole_tree")]
+#[test_case(&["pkg/app/a.py"] ; "single_file")]
+fn excluded_module_a_lazy_import_reaches_is_read(named: &[&str]) {
+    let modules = [REGISTERS, &[("pkg/broken.py", "def (\n")]].concat();
+    let root = lazy_project("[tool.ruff]\nextend-exclude = [\"pkg/b.py\"]\n", &modules);
+    assert_eq!(importer_reports(root.path(), named), [registered()]);
 }

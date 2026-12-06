@@ -3,6 +3,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::FileId;
 use super::classes::{ClassGraph, Reexports};
 use crate::project::facts::ImportBinding;
+use crate::syntax::ENUM_BASES;
 
 // Parameter rules recognize enum annotations and defaults even when another module defines or re-exports the enum.
 pub(super) fn enum_classes(
@@ -23,8 +24,8 @@ pub(super) fn enum_classes(
     found
 }
 
-fn is_enum_base(module: &str, name: &str) -> bool {
-    module == "enum" && matches!(name, "Enum" | "IntEnum" | "StrEnum" | "Flag" | "IntFlag")
+pub(super) fn is_enum_base(module: &str, name: &str) -> bool {
+    ENUM_BASES.iter().any(|base| base.split_once('.') == Some((module, name)))
 }
 
 #[cfg(test)]
@@ -38,6 +39,7 @@ mod tests {
     #[test_case("enum", "StrEnum", true ; "str_enum")]
     #[test_case("enum", "Flag", true ; "flag")]
     #[test_case("enum", "IntFlag", true ; "int_flag")]
+    #[test_case("enum", "ReprEnum", true ; "repr_enum")]
     #[test_case("enum", "EnumMeta", false ; "metaclass")]
     #[test_case("pkg", "Enum", false ; "other_module")]
     fn enum_bases(module: &str, name: &str, base: bool) {

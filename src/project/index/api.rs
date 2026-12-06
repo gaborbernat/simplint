@@ -8,12 +8,14 @@ use crate::project::computed_reads::ComputedReads;
 use crate::project::constructors::FileCalls;
 use crate::project::facts::{PYTEST_PLUGINS_REQUEST, Signature, source_digest};
 use crate::project::receivers::UNRESOLVED_CLASS;
-use crate::project::{AutoclassContent, FileFacts};
+use crate::project::{AutoclassContent, Effect, FileFacts, UncertainCall};
 use crate::settings::ModuleRole;
 use crate::syntax::Visibility;
 
 use super::cycles::Cycle;
 use super::duplicates::DuplicateRun;
+use super::import_guards::{FileGuards, ModuleGuard};
+use super::load_effects::{Behind, FileCall};
 use super::prefixes::PrefixSiblings;
 use super::run_imports::Members;
 use super::{FileId, FileIds, Project, RunReads};
@@ -129,6 +131,11 @@ pub(super) struct FileAnswers<'a> {
     pub(super) resolved_imports: Option<&'a FxHashSet<String>>,
     pub(super) imported_modules: Option<&'a FxHashSet<String>>,
     pub(super) cycle: Option<&'a Cycle>,
+    pub(super) deferred: &'a [(String, FileId)],
+    pub(super) preloaded: &'a [FileId],
+    pub(super) behind: &'a [Behind],
+    pub(super) walked_subclasses: &'a [(String, Vec<String>)],
+    pub(super) import_guards: Option<&'a FileGuards>,
     pub(super) duplicates: &'a [DuplicateRun],
     pub(super) prefix_siblings: Option<&'a PrefixSiblings>,
     pub(super) directory_modules: &'a [String],
@@ -178,6 +185,11 @@ impl CacheKey for FileIndex<'_> {
             resolved_imports,
             imported_modules,
             cycle,
+            deferred,
+            preloaded: _,
+            behind,
+            walked_subclasses,
+            import_guards,
             duplicates,
             prefix_siblings,
             directory_modules,
@@ -222,6 +234,17 @@ impl CacheKey for FileIndex<'_> {
         if let Some(cycle) = cycle {
             cycle.cache_key_with(&self.project.files, state);
         }
+        for (module, _) in deferred {
+            module.cache_key(state);
+            self.load_effects(module).cache_key(state);
+            self.uncertain_calls(module).cache_key(state);
+        }
+        for Behind { read, module, .. } in behind {
+            read.cache_key(state);
+            module.cache_key(state);
+        }
+        walked_subclasses.cache_key(state);
+        import_guards.map(|guards| guards.digest(&self.project.files)).cache_key(state);
         duplicates.cache_key(state);
         prefix_siblings.cache_key(state);
         directory_modules.cache_key(state);
@@ -377,6 +400,80 @@ impl<'a> FileIndex<'a> {
 
     pub fn import_cycle(&self) -> Option<&'a Cycle> {
         self.answers.cycle
+    }
+
+    // What a module of the run that an import of this file names changes while it loads, by the file and line of each
+    // change: the module's own, or one its load loads, unless this file's own load loads that one anyway.
+    pub fn load_effects(&self, module: &str) -> Vec<(&'a Path, &'a Effect)> {
+        let Some(target) = self.deferred_target(module) else {
+            return Vec::new();
+        };
+        let effects = self.project.load_effects.by_target.get(&target).into_iter().flatten();
+        effects
+            .filter(|(file, _)| self.defers(target, *file))
+            .map(|(file, effect)| (self.project.files.path(*file), effect))
+            .collect()
+    }
+
+    // The calls the module makes while it loads into code of other modules of the run, each by the file that makes it:
+    // the module's own, or one its load loads, unless this file's own load loads that one anyway. A call unsafe for the
+    // modules it imports counts only the imports of those this file's own load does not load.
+    pub fn uncertain_calls(&self, module: &str) -> Vec<(&'a Path, &'a UncertainCall)> {
+        let Some(target) = self.deferred_target(module) else {
+            return Vec::new();
+        };
+        let calls = self.project.load_effects.uncertain.get(&target).into_iter().flatten();
+        calls
+            .filter(|found| self.defers(target, found.file))
+            .filter_map(|FileCall { file, call, imported }| {
+                let call = match imported {
+                    Some(imported) => imported.resolve(|module| !self.defers(target, module))?,
+                    None => call,
+                };
+                Some((self.project.files.path(*file), call))
+            })
+            .collect()
+    }
+
+    // The import of `target` defers its own load, and each module it loads that this file's own load does not.
+    fn defers(&self, target: FileId, file: FileId) -> bool {
+        file == target || self.answers.preloaded.binary_search(&file).is_err()
+    }
+
+    // The modules reading `read`, as `pkg.name`, loads because `pkg` binds the name with a `lazy from` import.
+    pub fn loaded_by_reading(&self, read: &str) -> Vec<&'a str> {
+        self.answers.behind.iter().filter(|behind| behind.read == read).map(|behind| behind.module.as_str()).collect()
+    }
+
+    // The modules of the run that define a subclass of `class`, dotted as this file names it where it calls the class's
+    // `__subclasses__()`; none when the run does not define the class.
+    pub fn subclass_modules(&self, class: &str) -> Option<&'a [String]> {
+        let walked = self.answers.walked_subclasses.iter().find(|(walked, _)| walked == class);
+        walked.map(|(_, modules)| modules.as_slice())
+    }
+
+    // Where a file of the run first imports `module` expecting it may be missing, when a module-level import of this
+    // file names `module` or a submodule of it.
+    pub fn import_guard(&self, module: &str) -> Option<(&'a Path, u32)> {
+        let guard = self.answers.import_guards?.imports.iter().find(|guard| guard.module == module)?;
+        Some((self.project.files.path(guard.file), guard.line))
+    }
+
+    // Whether this file imports `module` expecting it may be missing as it loads, before `line`.
+    pub fn handles_import_error(&self, module: &str, line: u32) -> bool {
+        let handled = self.answers.import_guards.map_or(&[][..], |guards| guards.handled.as_slice());
+        handled.iter().any(|(guarded, at)| guarded == module && *at < line)
+    }
+
+    // Where another file first imports this module expecting it may be missing, when `module`, which a module-level
+    // import of this file names, is outside the run.
+    pub fn module_guard(&self, module: &str) -> Option<(&'a Path, u32)> {
+        let ModuleGuard { guard, outside } = self.answers.import_guards?.module.as_ref()?;
+        outside.iter().any(|name| name == module).then(|| (self.project.files.path(guard.file), guard.line))
+    }
+
+    fn deferred_target(&self, module: &str) -> Option<FileId> {
+        self.answers.deferred.iter().find(|(deferred, _)| deferred == module).map(|(_, target)| *target)
     }
 
     pub fn path_of(&self, id: FileId) -> &'a Path {
