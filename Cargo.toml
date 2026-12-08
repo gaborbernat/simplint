@@ -80,7 +80,7 @@ tikv-jemallocator = { version = "0.6.1", default-features = false, features = ["
 
 [target.'cfg(target_os = "windows")'.dependencies]
 mimalloc = { version = "0.1.52", default-features = false, features = ["v2"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 # Reserve single-codegen-unit optimization for the parser, AST and salsa crates.
 [profile.release]

@@ -20,7 +20,7 @@ repos:
         files: ^(CHANGELOG\.md|changelog\.d/.*\.md)$
         types: [markdown]
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: "02ef6d1c28994054a843e58604e1a343faa42987" # frozen: v2.31.2
+    rev: "57a6a0179af6096bc1f791cf92d4b0c3aaa84c41" # frozen: v2.31.3
     hooks:
       - id: pyproject-fmt
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -42,7 +42,7 @@ repos:
           - mdformat-gfm==1.0.0
           - mdformat-ruff==0.1.3
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: "a76b92851fc9eede9f9bc4073eb55202f34eb0df" # frozen: 0.39.0
+    rev: "5cd68003238a7d47422b94d96a5fa492667cc92c" # frozen: 0.40.0
     hooks:
       - id: check-github-workflows
         args: ["--verbose"]
