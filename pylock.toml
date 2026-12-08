@@ -214,28 +214,28 @@ sha256 = "d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9"
 
 [[packages]]
 name = "cachetools"
-version = "8.0.4"
+version = "8.0.5"
 marker = "\"dev\" in dependency_groups or \"type\" in dependency_groups"
 requires-python = ">=3.11"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "cachetools-8.0.4.tar.gz"
-upload-time = 2026-11-29T21:22:47.518015+00:00
-url = "https://files.pythonhosted.org/packages/23/c0/8b8604ddbcc52916e4ee0753b921376d8f56eb7788ed08c0e204a1beda1a/cachetools-8.0.4.tar.gz"
-size = 54309
+name = "cachetools-8.0.5.tar.gz"
+upload-time = 2026-12-01T22:56:24.833229+00:00
+url = "https://files.pythonhosted.org/packages/70/8f/a366660659cbbb76e9667021694495a74d4078074320cd6d757aeaa79fa2/cachetools-8.0.5.tar.gz"
+size = 55050
 
 [packages.sdist.hashes]
-sha256 = "ce520d6f857f34d792847328f1a55f567650c34f86be6a99ba720330f14b9abd"
+sha256 = "cc2dbc2ee6c37e275b479eb2d3600582ac084a2018c19d2365be32f039264300"
 
 [[packages.wheels]]
-name = "cachetools-8.0.4-py3-none-any.whl"
-upload-time = 2026-11-29T21:22:46.083348+00:00
-url = "https://files.pythonhosted.org/packages/d8/ba/8185433edc823452ffd60e89ebdcb74c7b9279a7c897e4efff5f60dbc7cd/cachetools-8.0.4-py3-none-any.whl"
-size = 19664
+name = "cachetools-8.0.5-py3-none-any.whl"
+upload-time = 2026-12-01T22:56:23.294094+00:00
+url = "https://files.pythonhosted.org/packages/57/5b/ccd719f903d8b6afef153162b51d90fb39fd3fa839203f717b61b6bf1594/cachetools-8.0.5-py3-none-any.whl"
+size = 19843
 
 [packages.wheels.hashes]
-sha256 = "848260eb4bd6dd7da26989f087080d8f08a745b1d3a6e1a27f64f0efe11a9a26"
+sha256 = "bfde872a3964b249d4d8ff61a426010e44b2fa95c1984685831f84ceb678dca6"
 
 [[packages]]
 name = "certifi"
@@ -2831,7 +2831,7 @@ sha256 = "ae4d223e6aadaff98d29b7f09e58d9c9ccf4cd3b455a2d2e0486d432cd8bf660"
 
 [[packages]]
 name = "tox"
-version = "4.67.17"
+version = "4.67.19"
 marker = "\"dev\" in dependency_groups or \"type\" in dependency_groups"
 requires-python = ">=3.11"
 dependencies = [
@@ -2849,22 +2849,22 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "tox-4.67.17.tar.gz"
-upload-time = 2026-11-28T02:01:38.915062+00:00
-url = "https://files.pythonhosted.org/packages/74/60/ec895684edbd69456be42e699ee143163e1d8b053453cf0602171b5967e9/tox-4.67.17.tar.gz"
-size = 481139
+name = "tox-4.67.19.tar.gz"
+upload-time = 2026-12-01T22:21:45.717197+00:00
+url = "https://files.pythonhosted.org/packages/11/26/240421818344660d304d5d66b2568ebbf9908a41be79a113050d1d393f0e/tox-4.67.19.tar.gz"
+size = 518803
 
 [packages.sdist.hashes]
-sha256 = "8b170aa8d97cd3020f221fb876902aa70878b9fcbdbd1440ab3a33502b6c4d4e"
+sha256 = "b9e57faab4f49219f65551ceb13e8c2df827b0bd4069e9f9ed6d21b899674106"
 
 [[packages.wheels]]
-name = "tox-4.67.17-py3-none-any.whl"
-upload-time = 2026-11-28T02:01:37.030593+00:00
-url = "https://files.pythonhosted.org/packages/7e/54/ebee5fafb3faa1343f7f0e8a6f999d25568c72a78909e99a4989a0f9b325/tox-4.67.17-py3-none-any.whl"
-size = 381681
+name = "tox-4.67.19-py3-none-any.whl"
+upload-time = 2026-12-01T22:21:44.076461+00:00
+url = "https://files.pythonhosted.org/packages/ff/73/b2ae146a350059238a34091dba9a1c1795612a75101386082193a7b3f59d/tox-4.67.19-py3-none-any.whl"
+size = 396491
 
 [packages.wheels.hashes]
-sha256 = "0bdd50bf5ef104cbaeaafdaa134188b554d6e5a426dd5fc381cb1ca245e823e5"
+sha256 = "586fe6dbc9ead1b41b0d650c4e6c69a933bdba789598f65dd9e62bc1343d8f5a"
 
 [[packages]]
 name = "trove-classifiers"
@@ -3059,28 +3059,28 @@ sha256 = "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
 
 [[packages]]
 name = "uv"
-version = "0.13.10"
+version = "0.13.12"
 marker = "\"dev\" in dependency_groups or \"fix\" in dependency_groups or \"pkg-meta\" in dependency_groups"
 requires-python = ">=3.8"
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "uv-0.13.10.tar.gz"
-upload-time = 2026-11-24T21:01:10.652259+00:00
-url = "https://files.pythonhosted.org/packages/e2/21/32b8c2f5b9198d8b4db5ea395430b8c9b4839bc34403353a2e7cd5dcd58f/uv-0.13.10.tar.gz"
-size = 7643915
+name = "uv-0.13.12.tar.gz"
+upload-time = 2026-12-01T22:12:00.869416+00:00
+url = "https://files.pythonhosted.org/packages/2e/57/50d3ab10ce89d9bee9b70068ab37c44cb0c2d2f9dd73218b1343c9f86cb8/uv-0.13.12.tar.gz"
+size = 7654419
 
 [packages.sdist.hashes]
-sha256 = "30e75714a9cff3aa56281c7bf533a4e93cb5bdfcc0325d3aae54b9106460bd63"
+sha256 = "90312f3e4f7e2d8c7b2476ad8014029db15d533d5e093f6bc92ed4d8753c8c34"
 
 [[packages.wheels]]
-name = "uv-0.13.10-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-upload-time = 2026-11-24T21:00:48.965054+00:00
-url = "https://files.pythonhosted.org/packages/8b/99/fad906311e48fce22e4db71ee4c3df29bdb17b29eb36878f52b8dcd79237/uv-0.13.10-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-size = 17653768
+name = "uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+upload-time = 2026-12-01T22:11:34.750782+00:00
+url = "https://files.pythonhosted.org/packages/a7/96/b45e5b4fe983d24d331b0466184ac7047d2498e666731606322408f5cf09/uv-0.13.12-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+size = 17871043
 
 [packages.wheels.hashes]
-sha256 = "7cc9c41b43d583e34c781fd3446405b06e9c5fa2db468ce2a534d353db6429e5"
+sha256 = "b474962e22ab0a1ee00921698763df427e944c166e27b0699c7f87db4dc80f7a"
 
 [[packages]]
 name = "virtualenv"
@@ -3175,7 +3175,7 @@ sha256 = "3fa599046443d4ca830d06e3d180cd0a675d5871af0a68daa5623318bb4d17e3"
 
 [tool.nab]
 nab-version = "0.0.32"
-created-at = 2026-12-08T16:24:36.955636+00:00
+created-at = 2026-12-08T23:04:09.350324+00:00
 command-line = [
     "nab",
     "lock",
@@ -3193,6 +3193,6 @@ platforms = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "f026cd472dd7946d4211433fd6c6edf008bb1d6447cd2ceb166a535537fe7199"
-selection-inputs-sha256 = "2bde0c7c7e6e3f511c68e0755a0023445cf024d2a6b30fa6bdafdcef0180b16a"
-contents-sha256 = "1d44ccefb1bc76d212e5dc22e530c9e0c57ecdce5e1b421b250e3a49db3dff95"
+all-inputs-sha256 = "3b56a0aca5b6a1bdc682753bbc4c8e8a4e10c3bca71b01a3d4a65e4cf43447dd"
+selection-inputs-sha256 = "cc3356f9a3d89ec37851f6cc969fe46b43f6a3aa07c6059ecf789cb47e4acfde"
+contents-sha256 = "885cb7beb61f039f9bb28ab5e5198b926827da854dd4817ab3f8bd27b9362dea"
