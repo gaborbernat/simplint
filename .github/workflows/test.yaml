@@ -61,7 +61,7 @@ jobs:
       - name: 📦 Install prek
         run: uv tool install prek
       - name: 🧹 Run the hooks as the release installs them
-        uses: tox-dev/github-workflows/cooled-prek@6.8.5
+        uses: tox-dev/github-workflows/cooled-prek@6.8.9
         env:
           SKIP: simplint
         with:
@@ -120,7 +120,7 @@ jobs:
           components: llvm-tools-preview
           cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: 🦀 Install cargo-llvm-cov and cargo-nextest
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.12
         with:
           tool: cargo-llvm-cov,cargo-nextest
       - name: 🧪 Run tests with coverage
@@ -279,7 +279,7 @@ jobs:
       - name: 🧹 Run Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: 🦀 Install cargo-nextest
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.90.12
         with:
           tool: cargo-nextest
       - name: 🧪 Run the platform-dependent tests
