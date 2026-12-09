@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   python:
     name: 📦 Bump Python dependencies
-    uses: tox-dev/github-workflows/.github/workflows/update-python-dependencies.yaml@274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d # 6.8.9
+    uses: tox-dev/github-workflows/.github/workflows/update-python-dependencies.yaml@b9f1edf8ded87a4b7cf02bf504b23b3deac0309f # 6.9.0
     permissions:
       contents: read
     with:
@@ -25,12 +25,5 @@ jobs:
       kind: library
       cooldown: ${{ inputs.cooldown || '7 days' }}
       expedite: ${{ inputs.expedite || '' }}
-    secrets:
-      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-  release-tools:
-    name: 🔀 Upgrade release tools
-    uses: tox-dev/github-workflows/.github/workflows/upgrade-release-tools.yaml@274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d # 6.8.9
-    permissions:
-      contents: read
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
