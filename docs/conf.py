@@ -8,7 +8,14 @@ import sys
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+from docutils import nodes
+from sphinx_design.shared import PassthroughTextElement
+from sphinxcontrib.mermaid import mermaid
+
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
 
 # sphinx-argparse-cli imports the parser builder that sits next to this file
 sys.path.insert(0, str(Path(__file__).parent))
@@ -127,10 +134,22 @@ linkcheck_anchors_ignore_for_url: Final[list[str]] = [
 linkcheck_timeout: Final[int] = 60
 
 markdown_http_base: Final[str] = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
-# sphinx-markdown-builder cannot translate sphinx-inline-tabs labels, sphinx-design card titles or mermaid diagrams,
-# so llms.txt lacks them
-llms_txt_suppress_unknown_node_warnings: Final[list[str]] = ["label", "PassthroughTextElement", "mermaid"]
-
 
 # Generated rule pages link to the Markdown source in the crate.
 html_context: Final[dict[str, dict[str, str]]] = {"rule_sources": rule_pages.generate(Path(__file__).parent)}
+
+
+def setup(app: Sphinx) -> None:
+    app.connect("doctree-resolved", _render_markdown_nodes)
+
+
+def _render_markdown_nodes(app: Sphinx, tree: nodes.document, _docname: str) -> None:
+    if app.builder.format != "markdown":
+        return
+    for diagram in tree.findall(mermaid):
+        diagram.replace_self(nodes.literal_block("", diagram["code"], language="mermaid"))
+    for label in tree.findall(nodes.label):
+        if isinstance(label.parent, nodes.container) and label.parent.get("type") == "tab":
+            label.replace_self(nodes.paragraph("", "", nodes.strong("", "", *label.children)))
+    for card in tree.findall(PassthroughTextElement):
+        card.replace_self(nodes.paragraph("", "", *card.children))
