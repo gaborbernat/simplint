@@ -1,7 +1,8 @@
 [build-system]
-build-backend = "maturin"
+build-backend = "python_sbom_backend:maturin"
 requires = [
   "maturin>=1.16,<2",
+  "python-sbom-backend>=0.1",
 ]
 
 [project]
@@ -82,6 +83,8 @@ docs = [
 build = [
   "cython>=3.3.2",
   "maturin>=1.16,<2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
   "setuptools>=84.2.1",
 ]
 fix = [
@@ -95,6 +98,8 @@ pkg-meta = [
 release-build = [
   "cython>=3.3.2",
   "maturin>=1.16,<2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
   "setuptools>=84.2.1",
 ]
 release-notes = [
@@ -196,11 +201,18 @@ report.fail_under = 100
 html.show_contexts = true
 html.skip_covered = false
 
+[tool.python-sbom]
+supplier = { name = "gaborbernat", url = [ "https://github.com/gaborbernat" ] }
+
 [tool.nab]
 mode = "universal"
 base-group = "project-runtime"
 default-groups = []
 uploaded-prior-to = "P7D"
+# expires 2026-12-29
+packages.python-sbom.uploaded-prior-to = 2026-12-14T23:04:06Z
+# expires 2026-12-29
+packages.python-sbom-backend.uploaded-prior-to = 2026-12-14T23:46:04Z
 # expires 2026-12-29
 packages.release-creator.uploaded-prior-to = 2026-12-14T03:33:00Z
 decision-order = "stable"
