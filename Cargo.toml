@@ -58,7 +58,7 @@ unicode-normalization = "0.1.26"
 url = "2.5.9"
 ty_module_resolver = "=0.0.23"
 ty_site_packages = "=0.0.23"
-walkdir = "2.5.1"
+walkdir = "3.0.0"
 
 [dev-dependencies]
 assert_cmd = "2.2.2"

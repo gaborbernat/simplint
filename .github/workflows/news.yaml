@@ -92,7 +92,7 @@ jobs:
           exit 1
       - name: 🐍 Install uv
         if: steps.gate.outputs.skip != 'true'
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: latest-known
           python-version: '3.15'
