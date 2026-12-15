@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.1 (2026-12-15)
+
+<a name="release-0-15-1"></a>
+
+<a name="release-0-15-1-packaging"></a>
+
+### Packaging
+
+- Wheels now include a [PEP 770](https://peps.python.org/pep-0770/) software bill of materials for the Python build
+  tools alongside the Rust inventory. Set `PYTHON_SBOM_DISABLE=1` to build from source without installing the Python
+  generator ([#216](https://github.com/gaborbernat/simplint/pull/216)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
 ## 0.15.0 (2026-12-06)
 
 <a name="release-0-15-0"></a>
