@@ -872,6 +872,31 @@ size = 7552
 sha256 = "9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
 
 [[packages]]
+name = "installer"
+version = "1.1.0"
+marker = "\"build\" in dependency_groups or \"release-build\" in dependency_groups"
+requires-python = ">=3.10"
+index = "https://pypi.org/simple/"
+
+[packages.sdist]
+name = "installer-1.1.0.tar.gz"
+upload-time = 2026-10-12T19:35:52.851170+00:00
+url = "https://files.pythonhosted.org/packages/56/d3/2fab33d15004d41ae8e7b5d3e310510f7f34a7e1dd032a3e60d8b38d8fba/installer-1.1.0.tar.gz"
+size = 481257
+
+[packages.sdist.hashes]
+sha256 = "5adc0c01ce62d809989e246987cd68944fe5df8af562d0358f65b2ab15cb5de7"
+
+[[packages.wheels]]
+name = "installer-1.1.0-py3-none-any.whl"
+upload-time = 2026-10-12T19:35:51.096942+00:00
+url = "https://files.pythonhosted.org/packages/d7/7a/63547a792a12148882205d79e07644091d5b7690f40c2bb9d41452a8bdc2/installer-1.1.0-py3-none-any.whl"
+size = 464466
+
+[packages.wheels.hashes]
+sha256 = "f55f5728ff61d3dd54dbc5a397cf3f7307cb64b180c20b72afbebf01c9e2c8a0"
+
+[[packages]]
 name = "jaraco-classes"
 version = "3.4.0"
 marker = "\"pkg-meta\" in dependency_groups"
@@ -1489,9 +1514,34 @@ size = 39442
 sha256 = "80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d"
 
 [[packages]]
+name = "packageurl-python"
+version = "0.17.6"
+marker = "\"build\" in dependency_groups or \"release-build\" in dependency_groups"
+requires-python = ">=3.8"
+index = "https://pypi.org/simple/"
+
+[packages.sdist]
+name = "packageurl_python-0.17.6.tar.gz"
+upload-time = 2025-11-24T15:20:17.998933+00:00
+url = "https://files.pythonhosted.org/packages/f5/d6/3b5a4e3cfaef7a53869a26ceb034d1ff5e5c27c814ce77260a96d50ab7bb/packageurl_python-0.17.6.tar.gz"
+size = 50618
+
+[packages.sdist.hashes]
+sha256 = "1252ce3a102372ca6f86eb968e16f9014c4ba511c5c37d95a7f023e2ca6e5c25"
+
+[[packages.wheels]]
+name = "packageurl_python-0.17.6-py3-none-any.whl"
+upload-time = 2025-11-24T15:20:16.962118+00:00
+url = "https://files.pythonhosted.org/packages/b1/2f/c7277b7615a93f51b5fbc1eacfc1b75e8103370e786fd8ce2abf6e5c04ab/packageurl_python-0.17.6-py3-none-any.whl"
+size = 36776
+
+[packages.wheels.hashes]
+sha256 = "31a85c2717bc41dd818f3c62908685ff9eebcb68588213745b14a6ee9e7df7c9"
+
+[[packages]]
 name = "packaging"
 version = "26.4"
-marker = "\"dev\" in dependency_groups or \"docs\" in dependency_groups or \"fix\" in dependency_groups or \"pkg-meta\" in dependency_groups or \"release-notes\" in dependency_groups or \"release-prepare\" in dependency_groups or \"test\" in dependency_groups or \"type\" in dependency_groups"
+marker = "\"build\" in dependency_groups or \"dev\" in dependency_groups or \"docs\" in dependency_groups or \"fix\" in dependency_groups or \"pkg-meta\" in dependency_groups or \"release-build\" in dependency_groups or \"release-notes\" in dependency_groups or \"release-prepare\" in dependency_groups or \"test\" in dependency_groups or \"type\" in dependency_groups"
 requires-python = ">=3.10"
 index = "https://pypi.org/simple/"
 
@@ -1943,6 +1993,62 @@ size = 100440
 
 [packages.wheels.hashes]
 sha256 = "a69460fe821973cbe7586c6ddb6ccf2261debf2c05691b82c5c31a847615c309"
+
+[[packages]]
+name = "python-sbom"
+version = "0.6.0"
+marker = "\"build\" in dependency_groups or \"release-build\" in dependency_groups"
+requires-python = ">=3.11"
+dependencies = [
+    { name = "installer" },
+    { name = "packageurl-python" },
+    { name = "packaging" },
+    { name = "zipremove" },
+]
+index = "https://pypi.org/simple/"
+
+[packages.sdist]
+name = "python_sbom-0.6.0.tar.gz"
+upload-time = 2026-12-14T23:04:05.792011+00:00
+url = "https://files.pythonhosted.org/packages/d0/c2/50ded9494732353e12beb1a7ad8d6118f489fb4dc2d2c54d1fcad6ca6a30/python_sbom-0.6.0.tar.gz"
+size = 302536
+
+[packages.sdist.hashes]
+sha256 = "421c17401046b3eeafb5b46cdac1ff3b5d56664ea63fb2b0155977fe11c54898"
+
+[[packages.wheels]]
+name = "python_sbom-0.6.0-py3-none-any.whl"
+upload-time = 2026-12-14T23:04:04.359748+00:00
+url = "https://files.pythonhosted.org/packages/0b/4a/60df1a61f6ceb6b320a292034464282ec0ba998c3e9d1a8f6bce6d9f9479/python_sbom-0.6.0-py3-none-any.whl"
+size = 212123
+
+[packages.wheels.hashes]
+sha256 = "db79ba585768e1b996b43d15b7fcd635b570a44cc811a53089535f31a46facd7"
+
+[[packages]]
+name = "python-sbom-backend"
+version = "0.1.0"
+marker = "\"build\" in dependency_groups or \"release-build\" in dependency_groups"
+requires-python = ">=3.9"
+index = "https://pypi.org/simple/"
+
+[packages.sdist]
+name = "python_sbom_backend-0.1.0.tar.gz"
+upload-time = 2026-12-14T23:46:03.424489+00:00
+url = "https://files.pythonhosted.org/packages/8f/43/75dcfa5ad0b78a048fa78708966cc71a7496f856ea4c625b87b6aab776a4/python_sbom_backend-0.1.0.tar.gz"
+size = 4083
+
+[packages.sdist.hashes]
+sha256 = "b58650e8fb0a74c886238e2118da60fde4019612f0ee59ea89ee9509addc721f"
+
+[[packages.wheels]]
+name = "python_sbom_backend-0.1.0-py3-none-any.whl"
+upload-time = 2026-12-14T23:46:02.139523+00:00
+url = "https://files.pythonhosted.org/packages/26/72/50a8d7b514298625b39b2c927cb74609289bcf526ed3af6aa7e6db392c57/python_sbom_backend-0.1.0-py3-none-any.whl"
+size = 4764
+
+[packages.wheels.hashes]
+sha256 = "87b9cf025112a49be83e18a4d3358dbfec07de0001000b2268b58055a2badbb7"
 
 [[packages]]
 name = "pyyaml"
@@ -3174,6 +3280,31 @@ size = 6195
 [packages.wheels.hashes]
 sha256 = "3fa599046443d4ca830d06e3d180cd0a675d5871af0a68daa5623318bb4d17e3"
 
+[[packages]]
+name = "zipremove"
+version = "0.10.0"
+marker = "\"build\" in dependency_groups or \"release-build\" in dependency_groups"
+requires-python = "~=3.7"
+index = "https://pypi.org/simple/"
+
+[packages.sdist]
+name = "zipremove-0.10.0.tar.gz"
+upload-time = 2026-07-17T15:50:45.516180+00:00
+url = "https://files.pythonhosted.org/packages/92/30/47d65b9213f52df8a51f603cb0a2e5ef02c22172a8a17805e46c3beabb0d/zipremove-0.10.0.tar.gz"
+size = 25448
+
+[packages.sdist.hashes]
+sha256 = "3c5957c115447b54299d3a23128764b59c4558fc98c4b878ff2dbc5db8a62021"
+
+[[packages.wheels]]
+name = "zipremove-0.10.0-py3-none-any.whl"
+upload-time = 2026-07-17T15:50:44.653422+00:00
+url = "https://files.pythonhosted.org/packages/0a/e4/2225c1890ce6e239ca23efabb80a3481229a14a2deaa489f5e89723a5aa6/zipremove-0.10.0-py3-none-any.whl"
+size = 11280
+
+[packages.wheels.hashes]
+sha256 = "04e15df7083642d5b791e51f597cffef8a92d770ecf5160c529b5a7b53b40100"
+
 [tool.nab]
 nab-version = "0.0.32"
 created-at = 2026-12-09T00:37:57.342093+00:00
@@ -3182,7 +3313,6 @@ command-line = [
     "lock",
     "--all-groups",
     "--all-extras",
-    "--no-cache",
 ]
 input-path = "pyproject.toml"
 mode = "universal"
@@ -3193,6 +3323,6 @@ platforms = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "1ed794b2a5b910914c233c85da28161b8e378939b051f717d81eecceaf1d8faa"
-selection-inputs-sha256 = "4db57c2bad7cb475b34e8f0d1b0fc0399833b4c18b650efd66ec681375230318"
-contents-sha256 = "f5f2fa665bfaeb0184114c56e536070d0a0ccfd6fa78559cf901ffa52812663c"
+all-inputs-sha256 = "e96ee12e5f5fbd83c202319b36a140d3611eca3f985ae5ecc265884256b99b28"
+selection-inputs-sha256 = "74dc67d50211f1bba4a00393e730d81ae155f8cf12939eb34ad8e3e0c4db1a80"
+contents-sha256 = "95de8fa5697ac26b3411a0adad16b5d6ebf50986dbf912ae69f43fff6fe203c2"
