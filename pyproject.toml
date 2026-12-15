@@ -62,7 +62,7 @@ test = [
 ]
 type = [
   "mypy==2.4.1",
-  "tox>=4.67.19",
+  "tox>=4.67.21",
   "types-docutils>=0.23.0.20261122",
   "types-jsonschema>=4.26.0.20261006",
   { include-group = "test" },
@@ -73,7 +73,7 @@ docs = [
   "pypandoc-binary>=1.17; python_version>='3.14'",
   "release-creator>=4.4.1; python_version>='3.15'",
   "sphinx>=9.1; python_version>='3.14'",
-  "sphinx-argparse-cli>=1.24.4; python_version>='3.14'",
+  "sphinx-argparse-cli>=1.24.5; python_version>='3.14'",
   "sphinx-copybutton>=0.5.2; python_version>='3.14'",
   "sphinx-design>=0.8; python_version>='3.14'",
   "sphinx-inline-tabs>=2025.12.21.14; python_version>='3.14'",
@@ -88,12 +88,12 @@ build = [
   "setuptools>=84.2.1",
 ]
 fix = [
-  "pre-commit-uv>=4.4.3",
+  "pre-commit-uv>=4.4.4",
 ]
 pkg-meta = [
   "check-wheel-contents>=0.6.3",
   "twine>=7",
-  "uv>=0.13.12",
+  "uv>=0.13.13",
 ]
 release-build = [
   "cython>=3.3.2",
@@ -106,7 +106,7 @@ release-notes = [
   "release-creator>=4.4.1",
 ]
 release-prepare = [
-  "prek>=0.6",
+  "prek>=0.6.1",
   "release-creator>=4.4.1",
 ]
 
