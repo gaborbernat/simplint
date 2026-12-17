@@ -53,7 +53,7 @@ impl Environments {
         }
         let found = match locate(python, root, cwd) {
             Lookup::Found(environment) => Some(Arc::new(environment)),
-            // A stale activation is no project setting, so it only warns.
+            // A stale activation or ty's setting is no simplint setting, so it only warns.
             Lookup::Broken(reason) => {
                 warn_user!("{reason}; installed packages are not checked for `{}`", root.display());
                 None
@@ -68,7 +68,7 @@ impl Environments {
 
 pub enum Lookup {
     Found(Environment),
-    // A discovered environment that is broken, with the message to give.
+    // A discovered environment, or one ty's setting names, that is broken, with the message to give.
     Broken(String),
     // A setting that names no environment, or that cannot be read: an explicit choice, so it fails.
     Invalid(anyhow::Error),
@@ -85,7 +85,11 @@ pub fn locate(python: &Python, root: &Path, cwd: &Path) -> Lookup {
         Err(error) => return Lookup::Invalid(error),
     };
     let located = match (python, &ty) {
-        (_, Some(ty)) => ty,
+        // ty's setting is ty's to enforce, and it often names an environment a tool such as tox creates only later, so a
+        // run that merely borrows it warns as it does for a stale activation.
+        (_, Some(ty)) => {
+            return configured(ty, &system).map_or_else(|error| Lookup::Broken(format!("{error:#}")), Lookup::Found);
+        }
         (Python::Off, None) => return Lookup::Absent,
         (Python::Discover { project_dir, .. }, None) => return discover(project_dir, root, &system),
         (Python::Configured(located), None) => located,

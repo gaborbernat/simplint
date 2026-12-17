@@ -170,7 +170,8 @@ an interpreter. The first source that names an environment wins:
     1 | ``--python``, relative to the working directory | the run fails
     2 | ``imports.python``, relative to the project root; ``false`` reads none and ends the search | the run fails
     3 | ~`ty <https://docs.astral.sh/ty/>`__'s ``environment.python``, relative to the file that sets it: a ``ty.toml``
-    in the project directory, else ``[tool.ty.environment]`` in ``pyproject.toml``~| the run fails
+    in the project directory, else ``[tool.ty.environment]`` in ``pyproject.toml``~| ~a warning, then no installed
+    packages~
     4 | ``VIRTUAL_ENV`` | a warning, then no installed packages
     5 | ``CONDA_PREFIX`` of an active Conda or Pixi environment other than the base one | ~a warning, then no installed
     packages~

@@ -1544,8 +1544,6 @@ fn ty_config_without_the_key_discovers(ty_toml: &str) {
     assert_eq!(shown_environment(root.path(), &[], &[]), found_at(&environment, "local virtual environment"));
 }
 
-#[test_case("ty.toml", TY_TOML, "Invalid `environment.python` in" ; "ty_toml_path_missing")]
-#[test_case("pyproject.toml", TY_PYPROJECT, "Invalid `tool.ty.environment.python` in" ; "pyproject_path_missing")]
 #[test_case("ty.toml", "[environment\n", "Failed to parse" ; "malformed_ty_toml")]
 #[test_case("ty.toml", "[environment]\npython = 3\n", "`environment.python` in" ; "ty_toml_wrong_type")]
 #[test_case(
@@ -1571,13 +1569,33 @@ fn ty_config_is_not_read_where_no_environment_is(ty_toml: &str, select: &str, so
     assert_eq!((status, stderr.as_str()), (0, ""));
 }
 
-#[test_case("[environment\n", "Failed to parse" ; "malformed")]
-#[test_case("[environment]\npython = \"missing-venv\"\n", "Invalid `environment.python` in" ; "missing")]
-fn ty_config_fails_the_run_where_the_environment_is_read(ty_toml: &str, error: &str) {
-    let root = ty_config_project(ty_toml, "lazy import json\n");
+#[test]
+fn malformed_ty_config_fails_the_run_where_the_environment_is_read() {
+    let root = ty_config_project("[environment\n", "lazy import json\n");
     let (status, _, stderr) = check(root.path(), &["--no-cache", "--select", "SMP318"]);
-    let named = format!("{error} {}", root.path().join("ty.toml").display());
+    let named = format!("Failed to parse {}", root.path().join("ty.toml").display());
     assert_eq!((status, stderr.contains(&named)), (2, true), "{stderr}");
+}
+
+// ty's setting often names an environment a tool such as tox creates later, so a run that borrows it warns.
+#[test_case("", Some(TY_TOML), "environment.python", "ty.toml" ; "ty_toml")]
+#[test_case(TY_PYPROJECT, None, "tool.ty.environment.python", "pyproject.toml" ; "pyproject")]
+fn missing_ty_environment_warns_and_reports_project_modules(
+    ty_pyproject: &str,
+    ty_toml: Option<&str>,
+    key: &str,
+    file: &str,
+) {
+    let pyproject = format!("{}{ty_pyproject}", LAZY_PLUGIN[0].1);
+    let main = [("pyproject.toml", pyproject.as_str()), ("app/main.py", "lazy import app.plugin\n")];
+    let root = project(&[&LAZY_PLUGIN[1..], &main, ty_toml.map(|content| ("ty.toml", content)).as_slice()].concat());
+    let (code, stdout, stderr) = check(root.path(), &["--no-cache", "--select", "SMP318"]);
+    let warning = format!("warning: Invalid `{key}` in {}", root.path().join(file).display());
+    assert_eq!(
+        (code, stdout.contains("SMP318 `app.plugin`"), stderr.matches(&warning).count()),
+        (1, true, 1),
+        "{stdout}{stderr}"
+    );
 }
 
 fn ty_config_project(ty_toml: &str, source: &str) -> TempDir {
