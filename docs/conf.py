@@ -130,8 +130,10 @@ linkcheck_anchors_ignore_for_url: Final[list[str]] = [
     r"https://github\.com/.*",
     r"https://microsoft\.github\.io/pyright/.*",
 ]
-# Give slow documentation hosts more time to respond.
 linkcheck_timeout: Final[int] = 60
+# Sphinx retries only links it classifies as broken. The first attempt counts toward the limit.
+linkcheck_report_timeouts_as_broken: Final[bool] = True
+linkcheck_retries: Final[int] = 2
 
 markdown_http_base: Final[str] = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
 
