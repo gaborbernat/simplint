@@ -46,9 +46,9 @@ def parse(text: str) -> int:
 
 ## Conflicts with Ruff
 
-Ruff's [docstring-missing-exception](https://docs.astral.sh/ruff/rules/docstring-missing-exception/) reads Google and
-numpydoc sections only, so it reports the `:raises:` fields this rule asks for as a missing section. simplint stops with
-an error when both apply to the same file, so turn the Ruff rule off, or this one.
+Ruff's [undocumented-raised-exception](https://docs.astral.sh/ruff/rules/undocumented-raised-exception/) reads Google
+and numpydoc sections only, so it reports the `:raises:` fields this rule asks for as a missing section. simplint stops
+with an error when both apply to the same file, so turn the Ruff rule off, or this one.
 
 ## Configuration
 
@@ -352,7 +352,7 @@ file. For other imported exceptions it recognizes matching names and treats `exc
 
 ## Other tools
 
-- [Ruff DOC501](https://docs.astral.sh/ruff/rules/docstring-missing-exception/) checks explicitly raised exceptions in
+- [Ruff DOC501](https://docs.astral.sh/ruff/rules/undocumented-raised-exception/) checks explicitly raised exceptions in
   Google and NumPy docstrings. [Ruff PR #13286](https://github.com/astral-sh/ruff/pull/13286) proposes support for
   Sphinx fields.
 - [pydoclint DOC501 and DOC503](https://jsh9.github.io/pydoclint/violation_codes.html) cover a missing Raises section

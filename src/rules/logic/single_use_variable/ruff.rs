@@ -11,8 +11,8 @@ use crate::syntax::is_name;
 // annotation is immutable.
 pub(super) fn reports_default(checker: &Checker, value: &Expr, parameter: &ast::ParameterWithDefault) -> bool {
     let from_ruff = &checker.settings.from_ruff;
-    let b006 = from_ruff.ruff_runs(RuffRule::MutableArgumentDefault);
-    let b008 = from_ruff.ruff_runs(RuffRule::FunctionCallInDefaultArgument);
+    let b006 = from_ruff.ruff_runs(RuffRule::MutableParameterDefault);
+    let b008 = from_ruff.ruff_runs(RuffRule::FunctionCallInParameterDefault);
     if !(b006 || b008) {
         return false;
     }

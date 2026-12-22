@@ -4,7 +4,7 @@ Enable it with `--extend-select SMP009` when checking for obsolete ignores.
 ## Why is this bad?
 
 An obsolete ignore can hide a future report from the same rule on that line. Other checkers offer similar checks,
-including Ruff's [unused-noqa](https://docs.astral.sh/ruff/rules/unused-noqa/), mypy's
+including Ruff's [unused-suppression-comment](https://docs.astral.sh/ruff/rules/unused-suppression-comment/), mypy's
 [`--warn-unused-ignores`](https://mypy.readthedocs.io/en/stable/command_line.html#cmdoption-mypy-warn-unused-ignores)
 and pyright's
 [`reportUnnecessaryTypeIgnoreComment`](https://microsoft.github.io/pyright/#/configuration?id=reportUnnecessaryTypeIgnoreComment).

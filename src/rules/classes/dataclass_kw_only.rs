@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::cell::OnceCell;
 
 use ruff_diagnostics::{Applicability, Edit};
+use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
-use ruff_python_parser::parse_string_annotation;
+use ruff_python_parser::{parse_parenthesized_expression_range, parse_string_annotation};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 use rustc_hash::FxHashMap;
 
@@ -163,7 +165,15 @@ fn keyword_calls(checker: &Checker, module: &ModuleClasses, class: &ast::StmtCla
         let Use::Call(call) = found else {
             return None;
         };
-        edits.extend(keyword_edits(checker, call, &fields)?);
+        // Owned calls come from string annotations, which occupy a single token in the module.
+        let parsed;
+        let tokens = if let Cow::Owned(_) = call {
+            parsed = parse_parenthesized_expression_range(checker.source, call.range()).ok()?;
+            parsed.tokens()
+        } else {
+            checker.parsed.tokens()
+        };
+        edits.extend(keyword_edits(checker, call, &fields, tokens)?);
     }
     keep_debug_text(checker, edits)
 }
@@ -198,7 +208,7 @@ fn positional_fields(checker: &Checker, module: &ModuleClasses, class: &ast::Stm
 }
 
 // Assignment expressions and bare generators need parentheses when they become keyword values.
-fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String]) -> Option<Vec<Edit>> {
+fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String], tokens: &Tokens) -> Option<Vec<Edit>> {
     match CallKind::of(call) {
         CallKind::Unpacked => return None,
         _ if call.arguments.args.len() > fields.len() => return None,
@@ -215,7 +225,8 @@ fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String]) -> 
     }
     let mut edits = Vec::new();
     for (argument, field) in call.arguments.args.iter().zip(fields) {
-        let range = checker.parenthesized_range(argument, (&call.arguments).into());
+        let range =
+            parenthesized_range(argument.into(), (&call.arguments).into(), tokens).unwrap_or_else(|| argument.range());
         let needs_parentheses = match argument {
             Expr::Generator(generator) => !generator.parenthesized,
             Expr::Named(_) => range == argument.range(),

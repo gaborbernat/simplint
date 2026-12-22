@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 
 use ruff_diagnostics::{Applicability, Edit, Fix};
 use ruff_python_ast::helpers::is_dunder;
-use ruff_python_ast::parenthesize::parenthesized_range;
+use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
 use ruff_text_size::{Ranged, TextRange};
 
@@ -47,8 +47,8 @@ pub fn missing_final(checker: &Checker) {
             continue;
         }
         // `(LIMIT: Final[int]) = 3` is not valid Python, so a parenthesized name gets no annotation of its own.
-        let parenthesized = annotation.is_none()
-            && parenthesized_range(target.into(), stmt.into(), checker.comment_ranges(), checker.source).is_some();
+        let parenthesized =
+            annotation.is_none() && parenthesized_range(target.into(), stmt.into(), checker.parsed.tokens()).is_some();
         // Every target is a statement of the module body, where no scope encloses the import, so the file's start
         // stands for all of them and one answer serves every target.
         let fix = (!parenthesized)

@@ -107,7 +107,7 @@ Ruff's TID254 takes a module ``ban-lazy`` names when Ruff selects it, and simpli
 
     Ruff does not know the ``SMP`` codes. List them in
     `lint.external <https://docs.astral.sh/ruff/settings/#lint_external>`__ so that Ruff keeps these comments instead
-    of reporting them as unused (`unused-noqa <https://docs.astral.sh/ruff/rules/unused-noqa/>`__):
+    of reporting them as unused (`unused-suppression-comment <https://docs.astral.sh/ruff/rules/unused-suppression-comment/>`__):
 
     .. code-block:: toml
 

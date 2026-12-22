@@ -39,9 +39,9 @@ For projects targeting Python 3.15 or later, ignore Ruff's ``PLW1514`` or simpli
 
 With ``docstring-style = "rst"`` in ``[tool.simplint]``, also ignore the Ruff rules that read the ``:returns:``,
 ``:yields:`` and ``:raises:`` fields as missing sections:
-`docstring-missing-returns <https://docs.astral.sh/ruff/rules/docstring-missing-returns/>`__ (``DOC201``),
-`docstring-missing-yields <https://docs.astral.sh/ruff/rules/docstring-missing-yields/>`__ (``DOC402``) and
-`docstring-missing-exception <https://docs.astral.sh/ruff/rules/docstring-missing-exception/>`__ (``DOC501``).
+`missing-docstring-returns-section <https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/>`__ (``DOC201``),
+`missing-docstring-yields-section <https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/>`__ (``DOC402``) and
+`undocumented-raised-exception <https://docs.astral.sh/ruff/rules/undocumented-raised-exception/>`__ (``DOC501``).
 
 .. code-block:: toml
 

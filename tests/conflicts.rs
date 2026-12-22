@@ -70,14 +70,14 @@ const BOTH_IN_PYPROJECT: &str = "simplint settings: <root>/pyproject.toml; Ruff 
      lint.select = [\"DOC201\", \"DOC501\"]\n",
     "module.py",
     &format!(
-        "rst-returns (SMP923) and Ruff's docstring-missing-returns (DOC201) work against each other.\n    Why: \
+        "rst-returns (SMP923) and Ruff's missing-docstring-returns-section (DOC201) work against each other.\n    Why: \
          rst-returns asks for the `:returns:` and `:yields:` fields of reStructuredText docstrings; \
-         docstring-missing-returns reads them as missing sections.\n    Fix: ignore docstring-missing-returns in \
+         missing-docstring-returns-section reads them as missing sections.\n    Fix: ignore missing-docstring-returns-section in \
          Ruff's `lint.ignore`, or ignore rst-returns in `[tool.simplint]`.\n    \
          {BOTH_IN_PYPROJECT}; first file: module.py\n  \
-         - rst-missing-raises (SMP924) and Ruff's docstring-missing-exception (DOC501) work against each other.\n    \
+         - rst-missing-raises (SMP924) and Ruff's undocumented-raised-exception (DOC501) work against each other.\n    \
          Why: rst-missing-raises asks for the `:raises:` fields of reStructuredText docstrings; \
-         docstring-missing-exception reads them as a missing section.\n    Fix: ignore docstring-missing-exception in \
+         undocumented-raised-exception reads them as a missing section.\n    Fix: ignore undocumented-raised-exception in \
          Ruff's `lint.ignore`, or ignore rst-missing-raises in `[tool.simplint]`.\n    {BOTH_IN_PYPROJECT}; first \
          file: module.py"
     ) ; "rst_docstrings")]

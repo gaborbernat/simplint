@@ -122,8 +122,8 @@ pub(super) fn printer<'a>(cli: &CheckCommand, resolved: &Resolved, mode: &'a Mod
         log_level,
         mode,
         flags: printer_flags,
-        preview: resolved.ruff_settings.resolved.settings.linter.preview.is_enabled(),
-        prefer_rule_codes: resolved.ruff_settings.resolved.settings.output_prefer_rule_codes,
+        preview: resolved.ruff_settings.project.settings.linter.preview.is_enabled(),
+        prefer_rule_codes: resolved.ruff_settings.project.settings.output_prefer_rule_codes,
     }
 }
 
