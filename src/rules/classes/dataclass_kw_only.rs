@@ -1,11 +1,10 @@
-use std::borrow::Cow;
 use std::cell::OnceCell;
 
 use ruff_diagnostics::{Applicability, Edit};
 use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
-use ruff_python_parser::{parse_parenthesized_expression_range, parse_string_annotation};
+use ruff_python_parser::parse_string_annotation;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 use rustc_hash::FxHashMap;
 
@@ -127,7 +126,7 @@ fn positional_calls(source: &str, module: &ModuleClasses, class: &ast::StmtClass
         .iter()
         .chain(&receiver_calls(source, class))
         .filter_map(|found| match found {
-            Use::Call(call) if !call.arguments.args.is_empty() => Some(call.range()),
+            Use::Call(call, _) if !call.arguments.args.is_empty() => Some(call.range()),
             _ => None,
         })
         .collect()
@@ -162,17 +161,10 @@ fn keyword_calls(checker: &Checker, module: &ModuleClasses, class: &ast::StmtCla
     let module_uses = module.uses.get(name).map_or(&[][..], Vec::as_slice);
     let mut edits = Vec::new();
     for found in module_uses.iter().chain(&receiver_calls(checker.source, class)) {
-        let Use::Call(call) = found else {
+        let Use::Call(call, annotation_tokens) = found else {
             return None;
         };
-        // Owned calls come from string annotations, which occupy a single token in the module.
-        let parsed;
-        let tokens = if let Cow::Owned(_) = call {
-            parsed = parse_parenthesized_expression_range(checker.source, call.range()).ok()?;
-            parsed.tokens()
-        } else {
-            checker.parsed.tokens()
-        };
+        let tokens = annotation_tokens.as_deref().unwrap_or_else(|| checker.parsed.tokens());
         edits.extend(keyword_edits(checker, call, &fields, tokens)?);
     }
     keep_debug_text(checker, edits)

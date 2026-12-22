@@ -992,6 +992,10 @@ fn annotated_metadata_keeps_keyword_only_fix_unsafe(annotation: &str, fixed: boo
     "def load(path: Release(\"where\")) -> None:\n    print(path)\n", "Release(name=\"where\")"
     ; "call_as_annotation"
 )]
+#[test_case(
+    "def load(path: \"Annotated[str, Release(('where'))]\") -> None:\n    print(path)\n", "Release(name=('where'))"
+    ; "parenthesized_argument_in_string_annotation"
+)]
 fn annotated_call_is_rewritten_with_its_keyword(annotation: &str, rewritten: &str) {
     let root = common::project(&[("main.py", &annotated_release(annotation))]);
     common::fix_unsafe(root.path(), "dataclass-kw-only");
