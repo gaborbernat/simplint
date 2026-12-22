@@ -324,7 +324,7 @@ const CLASHES: [Clash; 7] = [
     },
     Clash {
         simplint: Rule::RstReturns,
-        ruff: &[RuffRule::DocstringMissingReturns, RuffRule::DocstringMissingYields],
+        ruff: &[RuffRule::MissingDocstringReturnsSection, RuffRule::MissingDocstringYieldsSection],
         probe: "def function(value):\n    \
                 \"\"\"Return the value.\n\n    :returns: The value.\n    \"\"\"\n    return value\n\n\n\
                 def generator():\n    \"\"\"Count.\n\n    :yields: The numbers.\n    \"\"\"\n    yield 1\n",
@@ -343,7 +343,7 @@ const CLASHES: [Clash; 7] = [
     },
     Clash {
         simplint: Rule::RstMissingRaises,
-        ruff: &[RuffRule::DocstringMissingException],
+        ruff: &[RuffRule::UndocumentedRaisedException],
         probe: "def function(value):\n    \"\"\"Check the value.\n\n    :raises ValueError: When it is empty.\n    \
                 \"\"\"\n    if not value:\n        raise ValueError\n",
         acts_on: |settings, _| settings.project.docstring_style == Some(DocstringStyle::Rst),

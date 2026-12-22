@@ -141,7 +141,7 @@ pub(crate) fn method_candidate(checker: &Checker, function: &ast::StmtFunctionDe
 
 pub(crate) fn add_use(sites: &mut CallSites, found: &Use) {
     match found {
-        Use::Call(call) => sites.add_call(call),
+        Use::Call(call, _) => sites.add_call(call),
         Use::Opaque => sites.opaque = true,
     }
 }
@@ -174,7 +174,7 @@ impl<'a> OwnCalls<'a> {
     pub(crate) fn add(&self, sites: &mut CallSites, found: &[Use]) {
         for found in found {
             match found {
-                Use::Call(call) => {
+                Use::Call(call, _) => {
                     let (discarded, entry) = self.contexts.classify(call);
                     sites.add_production_call(call, discarded, entry);
                 }

@@ -63,14 +63,14 @@ The pairs are:
         `relative-imports <https://docs.astral.sh/ruff/rules/relative-imports/>`__ turns back when
         ``lint.flake8-tidy-imports.ban-relative-imports`` is ``"all"``. Set it to ``"parents"``.
     * - :doc:`rst-returns </rules/SMP923>`, :doc:`rst-missing-raises </rules/SMP924>`
-      - `docstring-missing-returns <https://docs.astral.sh/ruff/rules/docstring-missing-returns/>`__,
-        `docstring-missing-yields <https://docs.astral.sh/ruff/rules/docstring-missing-yields/>`__,
-        `docstring-missing-exception <https://docs.astral.sh/ruff/rules/docstring-missing-exception/>`__
+      - `missing-docstring-returns-section <https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/>`__,
+        `missing-docstring-yields-section <https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/>`__,
+        `undocumented-raised-exception <https://docs.astral.sh/ruff/rules/undocumented-raised-exception/>`__
       - With ``docstring-style = "rst"``, :doc:`rst-returns </rules/SMP923>` asks for the ``:returns:`` and ``:yields:``
-        fields that `docstring-missing-returns <https://docs.astral.sh/ruff/rules/docstring-missing-returns/>`__ and
-        `docstring-missing-yields <https://docs.astral.sh/ruff/rules/docstring-missing-yields/>`__ read as missing
+        fields that `missing-docstring-returns-section <https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/>`__ and
+        `missing-docstring-yields-section <https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/>`__ read as missing
         sections, and :doc:`rst-missing-raises </rules/SMP924>` for the ``:raises:`` fields
-        `docstring-missing-exception <https://docs.astral.sh/ruff/rules/docstring-missing-exception/>`__ reads the same
+        `undocumented-raised-exception <https://docs.astral.sh/ruff/rules/undocumented-raised-exception/>`__ reads the same
         way, since those know Google and numpydoc sections only. Ignore the Ruff rules.
 
 Things to know when resolving a conflict:

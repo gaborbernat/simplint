@@ -116,8 +116,8 @@ pub(super) fn fix_ruff_file<'d>(source: &str, diagnostics: impl Iterator<Item = 
 fn ruff_order(first: &str, second: &str, first_fix: &Fix, second_fix: &Fix) -> Ordering {
     let redefinition = RuffRule::RedefinedWhileUnused.name().as_str();
     let before = [
-        (RuffRule::MissingTrailingPeriod, RuffRule::NewLineAfterLastParagraph),
-        (RuffRule::IfElseBlockInsteadOfDictGet, RuffRule::IfElseBlockInsteadOfIfExp),
+        (RuffRule::DocstringSummaryWithoutPeriod, RuffRule::MissingNewlineAfterLastDocstringParagraph),
+        (RuffRule::IfElseBlockInsteadOfDictGet, RuffRule::IfElseAssignmentToSameVariable),
     ];
     let goes_before = |one: &str, other: &str| {
         before.iter().any(|(earlier, later)| (earlier.name().as_str(), later.name().as_str()) == (one, other))

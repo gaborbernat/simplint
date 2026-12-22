@@ -40,10 +40,10 @@ def total(values: list[int]) -> int:
 
 ## Conflicts with Ruff
 
-Ruff's [docstring-missing-returns](https://docs.astral.sh/ruff/rules/docstring-missing-returns/) and
-[docstring-missing-yields](https://docs.astral.sh/ruff/rules/docstring-missing-yields/) read Google and numpydoc
-sections only, so they report the `:returns:` and `:yields:` fields this rule asks for as missing sections. simplint
-stops with an error when either applies to the same file, so turn the Ruff rules off, or this one.
+Ruff's [missing-docstring-returns-section](https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/) and
+[missing-docstring-yields-section](https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/) read Google and
+numpydoc sections only, so they report the `:returns:` and `:yields:` fields this rule asks for as missing sections.
+simplint stops with an error when either applies to the same file, so turn the Ruff rules off, or this one.
 
 ## Configuration
 
@@ -384,9 +384,9 @@ deletion, if the field ends the docstring, a comment after the closing quotes al
 
 ## Other tools
 
-- Ruff's [DOC201](https://docs.astral.sh/ruff/rules/docstring-missing-returns/) and
-  [DOC402](https://docs.astral.sh/ruff/rules/docstring-missing-yields/) check for missing Returns and Yields sections.
-  [Ruff PR #13286](https://github.com/astral-sh/ruff/pull/13286) proposes support for Sphinx fields.
+- Ruff's [DOC201](https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/) and
+  [DOC402](https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/) check for missing Returns and Yields
+  sections. [Ruff PR #13286](https://github.com/astral-sh/ruff/pull/13286) proposes support for Sphinx fields.
 - [pydoclint DOC201, DOC202, DOC402 and DOC403](https://jsh9.github.io/pydoclint/violation_codes.html) check missing and
   extra return and yield sections. [darglint DAR201 and DAR202](https://github.com/terrencepreilly/darglint) check
   return sections.

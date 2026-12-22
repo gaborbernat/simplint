@@ -1,6 +1,6 @@
 use ruff_python_ast::Operator;
 use ruff_python_ast::token::{Token, TokenKind, Tokens};
-use ruff_python_trivia::{SuppressionKind as FormatSuppression, has_leading_content, is_pragma_comment};
+use ruff_python_trivia::{PragmaComment, SuppressionKind as FormatSuppression, has_leading_content};
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
@@ -485,7 +485,8 @@ fn collapsed(code: &str) -> usize {
 }
 
 fn is_pragma(comment: &str) -> bool {
-    is_pragma_comment(comment) || comment.trim_start_matches('#').trim_start().starts_with("simplint:")
+    PragmaComment::from_comment(comment).is_some()
+        || comment.trim_start_matches('#').trim_start().starts_with("simplint:")
 }
 
 // The width of the code in `range` once the formatter joins it on one line: its tokens spaced as `collapsed` spaces

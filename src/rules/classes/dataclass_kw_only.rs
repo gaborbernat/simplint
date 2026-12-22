@@ -1,6 +1,7 @@
 use std::cell::OnceCell;
 
 use ruff_diagnostics::{Applicability, Edit};
+use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
 use ruff_python_parser::parse_string_annotation;
@@ -125,7 +126,7 @@ fn positional_calls(source: &str, module: &ModuleClasses, class: &ast::StmtClass
         .iter()
         .chain(&receiver_calls(source, class))
         .filter_map(|found| match found {
-            Use::Call(call) if !call.arguments.args.is_empty() => Some(call.range()),
+            Use::Call(call, _) if !call.arguments.args.is_empty() => Some(call.range()),
             _ => None,
         })
         .collect()
@@ -160,10 +161,11 @@ fn keyword_calls(checker: &Checker, module: &ModuleClasses, class: &ast::StmtCla
     let module_uses = module.uses.get(name).map_or(&[][..], Vec::as_slice);
     let mut edits = Vec::new();
     for found in module_uses.iter().chain(&receiver_calls(checker.source, class)) {
-        let Use::Call(call) = found else {
+        let Use::Call(call, annotation_tokens) = found else {
             return None;
         };
-        edits.extend(keyword_edits(checker, call, &fields)?);
+        let tokens = annotation_tokens.as_deref().unwrap_or_else(|| checker.parsed.tokens());
+        edits.extend(keyword_edits(checker, call, &fields, tokens)?);
     }
     keep_debug_text(checker, edits)
 }
@@ -198,7 +200,7 @@ fn positional_fields(checker: &Checker, module: &ModuleClasses, class: &ast::Stm
 }
 
 // Assignment expressions and bare generators need parentheses when they become keyword values.
-fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String]) -> Option<Vec<Edit>> {
+fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String], tokens: &Tokens) -> Option<Vec<Edit>> {
     match CallKind::of(call) {
         CallKind::Unpacked => return None,
         _ if call.arguments.args.len() > fields.len() => return None,
@@ -215,7 +217,8 @@ fn keyword_edits(checker: &Checker, call: &ast::ExprCall, fields: &[String]) -> 
     }
     let mut edits = Vec::new();
     for (argument, field) in call.arguments.args.iter().zip(fields) {
-        let range = checker.parenthesized_range(argument, (&call.arguments).into());
+        let range =
+            parenthesized_range(argument.into(), (&call.arguments).into(), tokens).unwrap_or_else(|| argument.range());
         let needs_parentheses = match argument {
             Expr::Generator(generator) => !generator.parenthesized,
             Expr::Named(_) => range == argument.range(),
