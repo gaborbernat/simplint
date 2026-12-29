@@ -131,7 +131,7 @@ jobs:
           path: pgo/simplint.profdata
           key: pgo-profile-${{ matrix.platform.pgo }}-${{ steps.version.outputs.version }}-${{ github.sha }}-rust${{ steps.toolchain.outputs.channel }}-maturin${{ needs.maturin.outputs.version }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'tasks/pgo*') }}
       - name: 🦀 Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           components: llvm-tools-preview
           cache: false
