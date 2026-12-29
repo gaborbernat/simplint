@@ -292,7 +292,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9cba78a5abb515610e10af297615434b019755b5d7be14e559ff5340dff50c4"
 dependencies = [
  "castaway",
- "get-size2",
+ "get-size2 0.11.1",
+ "itoa",
+ "ryu",
+ "serde_core",
+]
+
+[[package]]
+name = "char_str"
+version = "0.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "243d126bb3dd2afb1cd119791c13ce9b3f9614d2856bd3ac1a52ccb884e9045b"
+dependencies = [
+ "castaway",
+ "get-size2 0.12.1",
  "itoa",
  "ryu",
  "serde_core",
@@ -371,15 +384,15 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clearscreen"
-version = "5.0.0"
+version = "5.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ebe9918b237e4e17e25a04d539d99ef3515417a85f703e0ed8bf44353eb17b3"
+checksum = "6f0873678b67559c4f810ba0679800f067638dc103ccb676ebc1a7d8aee7fb10"
 dependencies = [
- "nix 0.31.4",
+ "nix",
  "terminfo",
  "thiserror 2.0.21",
  "which",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -733,13 +746,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "get-size-derive2"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f12acc43d78db96af2d7b544fa9bf97d5dcfb5dcf04800a801afe6e0aee48c19"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "get-size2"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "050a5d07359ebfac7f0b74916d94cfa30575e45fdc7e9bfbb0f76d5d4203325a"
 dependencies = [
  "compact_str",
- "get-size-derive2",
+ "get-size-derive2 0.11.1",
+ "hashbrown 0.17.2",
+ "ordermap",
+ "smallvec",
+ "thin-vec",
+]
+
+[[package]]
+name = "get-size2"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "faaafc5494d7daff51771d2fc9c1a0166b829af36f6718ac0ebbb10235a5fd9e"
+dependencies = [
+ "compact_str",
+ "get-size-derive2 0.12.1",
  "hashbrown 0.17.2",
  "ordermap",
  "smallvec",
@@ -1053,6 +1091,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1076,12 +1123,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core 1.1.1",
- "jiff-static 1.1.0",
+ "jiff-static 1.1.1",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -1122,9 +1169,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
  "jiff-core 1.1.1",
  "proc-macro2",
@@ -1207,9 +1254,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libcst"
@@ -1402,18 +1449,6 @@ checksum = "308d96db8debc727c3fd9744aac51751243420e46edf401010908da7f8d5e57c"
 
 [[package]]
 name = "nix"
-version = "0.31.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
-dependencies = [
- "bitflags",
- "cfg-if",
- "cfg_aliases",
- "libc",
-]
-
-[[package]]
-name = "nix"
 version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
@@ -1455,9 +1490,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "9.0.0"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5482d5bd11b91a337521980e5d52fe115bdccfb4c217099daaf0abd69159dc4e"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags",
  "inotify",
@@ -1469,7 +1504,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir 2.5.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "xxhash-rust",
 ]
 
@@ -1909,9 +1944,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.41.0"
+version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
 ]
@@ -2156,24 +2191,24 @@ dependencies = [
  "rayon",
  "regex",
  "rkyv",
- "ruff_cache",
+ "ruff_cache 0.0.23",
  "ruff_command_line",
- "ruff_db",
- "ruff_diagnostics",
- "ruff_graph",
+ "ruff_db 0.0.23",
+ "ruff_diagnostics 0.0.23",
+ "ruff_graph 0.0.23",
  "ruff_linter",
- "ruff_macros",
+ "ruff_macros 0.0.23",
  "ruff_markdown",
- "ruff_notebook",
- "ruff_options_metadata",
- "ruff_python_ast",
- "ruff_python_formatter",
- "ruff_python_parser",
- "ruff_ranged_value",
+ "ruff_notebook 0.0.23",
+ "ruff_options_metadata 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_formatter 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_ranged_value 0.0.23",
  "ruff_server",
- "ruff_source_file",
- "ruff_text_size",
- "ruff_workspace",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+ "ruff_workspace 0.0.23",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -2200,12 +2235,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruff_annotate_snippets"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9740407fd30c845df920a582c2ce88e89ab10695115ba024691e5859936ee04"
+dependencies = [
+ "anstyle",
+ "memchr",
+ "unicode-width",
+]
+
+[[package]]
 name = "ruff_cache"
 version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "635370cff6220d9598b2e726578fb8337841d89d5098f55e2cb7c57a1a6a8758"
 dependencies = [
- "char_str",
+ "char_str 0.0.4",
+ "filetime",
+ "glob",
+ "globset",
+ "itertools 0.15.0",
+ "regex",
+ "seahash",
+]
+
+[[package]]
+name = "ruff_cache"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85b853e283e29c0b97d14057d1a96e1f5a02c656d0839f8f74a9a0d2eb46bde9"
+dependencies = [
+ "char_str 0.0.5",
  "filetime",
  "glob",
  "globset",
@@ -2222,7 +2283,7 @@ checksum = "03edb87ace83c331062d9ab38f94e02ed1a6a5d506194b83d1bc9fcb51de3d52"
 dependencies = [
  "argfile",
  "clap",
- "ty_static",
+ "ty_static 0.0.23",
 ]
 
 [[package]]
@@ -2239,32 +2300,77 @@ dependencies = [
  "dunce",
  "etcetera",
  "filetime",
- "get-size2",
+ "get-size2 0.11.1",
  "ignore",
  "matchit",
  "path-slash",
  "pathdiff",
- "quick-xml",
- "ruff_annotate_snippets",
- "ruff_diagnostics",
- "ruff_memory_usage",
- "ruff_notebook",
- "ruff_python_ast",
- "ruff_python_parser",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_annotate_snippets 0.0.23",
+ "ruff_diagnostics 0.0.23",
+ "ruff_memory_usage 0.0.23",
+ "ruff_notebook 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
  "rustc-hash",
- "salsa",
+ "salsa 0.28.6",
  "same-file",
  "serde",
  "serde_json",
- "similar 3.2.1",
+ "similar 3.3.0",
+ "supports-hyperlinks",
+ "thiserror 2.0.21",
+ "tracing",
+ "ty_static 0.0.23",
+ "url",
+ "web-time",
+ "which",
+ "zip",
+]
+
+[[package]]
+name = "ruff_db"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20d5a960a696c452d9394364b59a51ac211d255274c9a99ddf166c4cff4df18f"
+dependencies = [
+ "anstyle",
+ "arc-swap",
+ "camino",
+ "compact_str",
+ "dashmap",
+ "dunce",
+ "etcetera",
+ "filetime",
+ "get-size2 0.12.1",
+ "ignore",
+ "matchit",
+ "memchr",
+ "path-slash",
+ "pathdiff",
+ "quick-xml",
+ "ruff_annotate_snippets 0.0.25",
+ "ruff_diagnostics 0.0.25",
+ "ruff_memory_usage 0.0.25",
+ "ruff_notebook 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "rustc-hash",
+ "salsa 0.29.0",
+ "same-file",
+ "serde",
+ "serde_json",
+ "similar 3.3.0",
  "strip-ansi-escapes",
  "supports-hyperlinks",
  "thiserror 2.0.21",
  "tracing",
- "ty_static",
+ "ty_static 0.0.25",
  "url",
  "web-time",
  "which",
@@ -2277,9 +2383,21 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c4e460905536e70070b75529ed7627ede9506f3b720b74cc62a9433a4d80d8d"
 dependencies = [
- "get-size2",
+ "get-size2 0.11.1",
  "is-macro",
- "ruff_text_size",
+ "ruff_text_size 0.0.23",
+ "serde",
+]
+
+[[package]]
+name = "ruff_diagnostics"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd712b15623c0683dbabda672f3658ed89e052b4ba44ab45578ed7ed5005ded5"
+dependencies = [
+ "get-size2 0.12.1",
+ "is-macro",
+ "ruff_text_size 0.0.25",
  "serde",
 ]
 
@@ -2290,9 +2408,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38018186e0f71f57907b6082247370eed9b0260c3a5eed807efe596d1d0c4b40"
 dependencies = [
  "drop_bomb",
- "ruff_cache",
- "ruff_macros",
- "ruff_text_size",
+ "ruff_cache 0.0.23",
+ "ruff_macros 0.0.23",
+ "ruff_text_size 0.0.23",
+ "rustc-hash",
+ "serde",
+ "static_assertions",
+ "tracing",
+ "unicode-width",
+]
+
+[[package]]
+name = "ruff_formatter"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2499863f99d108d3cc49d34c26dda04a9a8c12e722eb59b477b995267fec1827"
+dependencies = [
+ "drop_bomb",
+ "ruff_cache 0.0.25",
+ "ruff_macros 0.0.25",
+ "ruff_text_size 0.0.25",
  "rustc-hash",
  "serde",
  "static_assertions",
@@ -2309,17 +2444,39 @@ dependencies = [
  "anyhow",
  "clap",
  "memchr",
- "ruff_cache",
- "ruff_db",
+ "ruff_cache 0.0.23",
+ "ruff_db 0.0.23",
  "ruff_linter",
- "ruff_macros",
- "ruff_python_ast",
- "ruff_python_parser",
- "salsa",
+ "ruff_macros 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "salsa 0.28.6",
  "schemars",
  "serde",
- "ty_module_resolver",
- "ty_site_packages",
+ "ty_module_resolver 0.0.23",
+ "ty_site_packages 0.0.23",
+ "zip",
+]
+
+[[package]]
+name = "ruff_graph"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e6903f5747044256922fea03da7f53cd2abfb22a43341c9c112ab3bdc2df823"
+dependencies = [
+ "anyhow",
+ "memchr",
+ "ruff_cache 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_linter",
+ "ruff_macros 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "salsa 0.29.0",
+ "schemars",
+ "serde",
+ "ty_module_resolver 0.0.25",
+ "ty_site_packages 0.0.25",
  "zip",
 ]
 
@@ -2329,15 +2486,25 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "889be21253e167c4c4481030e82ad49d97a976db78caf80f6e5410cfa989bd80"
 dependencies = [
- "get-size2",
- "ruff_macros",
+ "get-size2 0.11.1",
+ "ruff_macros 0.0.23",
+]
+
+[[package]]
+name = "ruff_index"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6404f2ada34602f93da0ab9e8a71fe330eb83a0064bf8f841a9e82f42b7f1ad3"
+dependencies = [
+ "get-size2 0.12.1",
+ "ruff_macros 0.0.25",
 ]
 
 [[package]]
 name = "ruff_linter"
-version = "0.17.6"
+version = "0.17.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf093eef410d20dee5a74d48070fcb55e8cc9000624813ece949fce58c84d53d"
+checksum = "04f72497c897791a0c74ea3c5f490c003c9a4db2530e2e136c844038955cfe46"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2351,7 +2518,7 @@ dependencies = [
  "imperative",
  "is-macro",
  "itertools 0.15.0",
- "jiff 0.2.46",
+ "jiff 1.1.1",
  "libcst",
  "log",
  "memchr",
@@ -2360,30 +2527,30 @@ dependencies = [
  "pep440_rs",
  "pyproject-toml",
  "regex",
- "ruff_cache",
- "ruff_db",
- "ruff_diagnostics",
- "ruff_macros",
- "ruff_notebook",
- "ruff_python_ast",
- "ruff_python_codegen",
+ "ruff_cache 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_diagnostics 0.0.25",
+ "ruff_macros 0.0.25",
+ "ruff_notebook 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_codegen 0.0.25",
  "ruff_python_edits",
  "ruff_python_importer",
- "ruff_python_index",
- "ruff_python_literal",
- "ruff_python_parser",
- "ruff_python_semantic",
- "ruff_python_stdlib",
- "ruff_python_trivia",
- "ruff_ranged_value",
- "ruff_source_file",
- "ruff_text_size",
- "ruff_unicode_names2",
+ "ruff_python_index 0.0.25",
+ "ruff_python_literal 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_python_semantic 0.0.25",
+ "ruff_python_stdlib 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_ranged_value 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "ruff_unicode_names2 0.0.25",
  "rustc-hash",
  "schemars",
  "serde",
  "serde_json",
- "similar 3.2.1",
+ "similar 3.3.0",
  "smallvec",
  "strum",
  "strum_macros",
@@ -2405,7 +2572,22 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
- "ruff_python_trivia",
+ "ruff_python_trivia 0.0.23",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "ruff_macros"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a615d43f7f66c9da71932870fb005f8499f7cfab23e978e3366269e4dc76b18a"
+dependencies = [
+ "heck",
+ "itertools 0.15.0",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "ruff_python_trivia 0.0.25",
  "syn 3.0.10",
 ]
 
@@ -2416,12 +2598,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74e76f7a9f62c1c0edc525327fd1f6bf12061666e8ab143704594d6783aaaa38"
 dependencies = [
  "regex",
- "ruff_python_ast",
- "ruff_python_formatter",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
- "ruff_workspace",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_formatter 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+ "ruff_workspace 0.0.23",
 ]
 
 [[package]]
@@ -2430,7 +2612,16 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed0ce4739dc3d30d9b37d499908795c2a5ba686a24e2df52d17049959c479d3"
 dependencies = [
- "get-size2",
+ "get-size2 0.11.1",
+]
+
+[[package]]
+name = "ruff_memory_usage"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c66181df04a765136773fa1faced760c9e3f2a33c35291d39add04f14558d037"
+dependencies = [
+ "get-size2 0.12.1",
 ]
 
 [[package]]
@@ -2441,9 +2632,26 @@ checksum = "8c3f120562d26d1339e7118c17f51f2f379b4cb1284ca8594c88645f88133a6b"
 dependencies = [
  "anyhow",
  "rand 0.10.4",
- "ruff_diagnostics",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_diagnostics 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "ruff_notebook"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9473b66e962a547970a5d632a9b0c8aea3069d2f6c85ba1454304773c1c2622"
+dependencies = [
+ "anyhow",
+ "rand 0.10.4",
+ "ruff_diagnostics 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2460,6 +2668,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruff_options_metadata"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5acce8377691f11bb3005379c9256f1f6be73203490f5f3d0a5f95a5c5c0a382"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "ruff_python_ast"
 version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2468,18 +2685,43 @@ dependencies = [
  "aho-corasick",
  "arrayvec",
  "bitflags",
- "char_str",
+ "char_str 0.0.4",
  "compact_str",
- "get-size2",
+ "get-size2 0.11.1",
  "is-macro",
  "memchr",
- "ruff_cache",
- "ruff_macros",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_cache 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
  "rustc-hash",
- "salsa",
+ "salsa 0.28.6",
+ "serde",
+ "thin-vec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ruff_python_ast"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d77f3dc1c2e27715863fcfe7956c4602b42a6372347a865740ad1eb088c65c6"
+dependencies = [
+ "aho-corasick",
+ "arrayvec",
+ "bitflags",
+ "char_str 0.0.5",
+ "compact_str",
+ "get-size2 0.12.1",
+ "is-macro",
+ "memchr",
+ "ruff_cache 0.0.25",
+ "ruff_macros 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "rustc-hash",
+ "salsa 0.29.0",
  "schemars",
  "serde",
  "serde_json",
@@ -2493,22 +2735,35 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea72e9b46039920104da6e581783a30b019d5724fe033470a45ae26e36eb598c"
 dependencies = [
- "ruff_python_ast",
- "ruff_python_literal",
- "ruff_python_parser",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_literal 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+]
+
+[[package]]
+name = "ruff_python_codegen"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "757c89005a09002e06f600d893212cf81ad238fb75c6196196a2e974b24abc5d"
+dependencies = [
+ "ruff_python_ast 0.0.25",
+ "ruff_python_literal 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
 ]
 
 [[package]]
 name = "ruff_python_edits"
-version = "0.0.23"
+version = "0.0.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58b2df0fd8de0fcb44e03e4cae9bff9f937d572dc9ae5f79ae32eae872e8b5e5"
+checksum = "ff37e316085303b657c2577bee89f6afc374ac7e6cc47fe5cf04789ce1103844"
 dependencies = [
- "ruff_python_ast",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_python_ast 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
 ]
 
 [[package]]
@@ -2523,17 +2778,47 @@ dependencies = [
  "itertools 0.15.0",
  "memchr",
  "regex",
- "ruff_cache",
- "ruff_db",
- "ruff_formatter",
- "ruff_macros",
- "ruff_python_ast",
- "ruff_python_parser",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_cache 0.0.23",
+ "ruff_db 0.0.23",
+ "ruff_formatter 0.0.23",
+ "ruff_macros 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
  "rustc-hash",
- "salsa",
+ "salsa 0.28.6",
+ "serde",
+ "smallvec",
+ "static_assertions",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "ruff_python_formatter"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63d6bd2dd9491e1ece72b00fc99ea61da2c447c75c6f492e5e1796d57160f03f"
+dependencies = [
+ "anyhow",
+ "clap",
+ "countme",
+ "itertools 0.15.0",
+ "memchr",
+ "regex",
+ "ruff_cache 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_formatter 0.0.25",
+ "ruff_macros 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "rustc-hash",
+ "salsa 0.29.0",
  "serde",
  "smallvec",
  "static_assertions",
@@ -2543,17 +2828,16 @@ dependencies = [
 
 [[package]]
 name = "ruff_python_importer"
-version = "0.0.23"
+version = "0.0.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb351d3dcf2436b74f1e87a429acc88ab8ab881d8353f6d1e8588bbd5c7c621f"
+checksum = "23490cf3ac942cae69972aff65c2890118463595ba536a6848e4c7049ae4f508"
 dependencies = [
- "anyhow",
- "ruff_diagnostics",
- "ruff_python_ast",
- "ruff_python_codegen",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_diagnostics 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_codegen 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
 ]
 
 [[package]]
@@ -2562,10 +2846,22 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9a85470d13bca036cdc3bcba19bd228d187ebc74306e7f983fa058dae9f0b429"
 dependencies = [
- "ruff_python_ast",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+]
+
+[[package]]
+name = "ruff_python_index"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a12bde58b67c44550b38f48b147944af5ba5bda5ee993006ae3ebae6e875ab60"
+dependencies = [
+ "ruff_python_ast 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
 ]
 
 [[package]]
@@ -2578,7 +2874,20 @@ dependencies = [
  "icu_normalizer",
  "icu_properties",
  "itertools 0.15.0",
- "ruff_python_ast",
+ "ruff_python_ast 0.0.23",
+]
+
+[[package]]
+name = "ruff_python_literal"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4e06f9be4c5c03b8a89eb0e69c627479b5e750a28ff7bc1ff0ae46b4399e12bb"
+dependencies = [
+ "bitflags",
+ "icu_normalizer",
+ "icu_properties",
+ "itertools 0.15.0",
+ "ruff_python_ast 0.0.25",
 ]
 
 [[package]]
@@ -2590,15 +2899,38 @@ dependencies = [
  "bitflags",
  "bstr",
  "drop_bomb",
- "get-size2",
+ "get-size2 0.11.1",
  "hashbrown 0.17.2",
  "memchr",
- "ruff_python_ast",
- "ruff_python_trivia",
- "ruff_text_size",
- "ruff_unicode_names2",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_text_size 0.0.23",
+ "ruff_unicode_names2 0.0.23",
  "rustc-hash",
  "stacker",
+ "static_assertions",
+ "thin-vec",
+ "unicode-ident",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ruff_python_parser"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c6804366eef254964f758b19402935c4a285e12823e6d3ecc9a3e3433c96dbf"
+dependencies = [
+ "bitflags",
+ "bstr",
+ "drop_bomb",
+ "get-size2 0.12.1",
+ "hashbrown 0.17.2",
+ "memchr",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_text_size 0.0.25",
+ "ruff_unicode_names2 0.0.25",
+ "rustc-hash",
  "static_assertions",
  "thin-vec",
  "unicode-ident",
@@ -2613,13 +2945,33 @@ checksum = "531a408fe948ee2f868c6ac6c5dfd64c4c71c5c6b5215c035e23b3748e0fce08"
 dependencies = [
  "bitflags",
  "is-macro",
- "ruff_cache",
- "ruff_index",
- "ruff_macros",
- "ruff_python_ast",
- "ruff_python_parser",
- "ruff_python_stdlib",
- "ruff_text_size",
+ "ruff_cache 0.0.23",
+ "ruff_index 0.0.23",
+ "ruff_macros 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_python_stdlib 0.0.23",
+ "ruff_text_size 0.0.23",
+ "rustc-hash",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
+name = "ruff_python_semantic"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7fc0fcfd68a6ad6a0f844d0d599523ce0b8d5bb23d5b35d1a2b9925bf57433a5"
+dependencies = [
+ "bitflags",
+ "is-macro",
+ "ruff_cache 0.0.25",
+ "ruff_index 0.0.25",
+ "ruff_macros 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_python_stdlib 0.0.25",
+ "ruff_text_size 0.0.25",
  "rustc-hash",
  "serde",
  "smallvec",
@@ -2636,6 +2988,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruff_python_stdlib"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66df2d1128f0f76560a8216f7d239e5fe911ee3acbb290fec1813c20d9d83068"
+dependencies = [
+ "bitflags",
+ "unicode-ident",
+]
+
+[[package]]
 name = "ruff_python_trivia"
 version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2644,8 +3006,24 @@ dependencies = [
  "bstr",
  "itertools 0.15.0",
  "memchr",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+ "rustc-hash",
+ "unicode-ident",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ruff_python_trivia"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56c6b827f27334e43ff7ae818072cb132c699862d81f17f95001c9d8c46248b3"
+dependencies = [
+ "bstr",
+ "itertools 0.15.0",
+ "memchr",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
  "rustc-hash",
  "unicode-ident",
  "unicode-normalization",
@@ -2657,9 +3035,22 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b0a12a512b1d7ae279daf1760397957ff369f10a9952334391c01deddc490dc"
 dependencies = [
- "ruff_db",
- "ruff_python_ast",
- "ruff_text_size",
+ "ruff_db 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_text_size 0.0.23",
+ "serde",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "ruff_ranged_value"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d8de535b4d6ac1ccd0820986c3082866c24821b6c99a42b10072162deba4901"
+dependencies = [
+ "ruff_db 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_text_size 0.0.25",
  "serde",
  "toml 1.2.3+spec-1.1.0",
 ]
@@ -2679,21 +3070,21 @@ dependencies = [
  "libc",
  "lsp-server",
  "memchr",
- "ruff_db",
- "ruff_diagnostics",
- "ruff_formatter",
+ "ruff_db 0.0.23",
+ "ruff_diagnostics 0.0.23",
+ "ruff_formatter 0.0.23",
  "ruff_linter",
  "ruff_markdown",
- "ruff_notebook",
- "ruff_python_ast",
- "ruff_python_codegen",
- "ruff_python_formatter",
- "ruff_python_index",
- "ruff_python_parser",
- "ruff_ranged_value",
- "ruff_source_file",
- "ruff_text_size",
- "ruff_workspace",
+ "ruff_notebook 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_codegen 0.0.23",
+ "ruff_python_formatter 0.0.23",
+ "ruff_python_index 0.0.23",
+ "ruff_python_parser 0.0.23",
+ "ruff_ranged_value 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
+ "ruff_workspace 0.0.23",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -2711,9 +3102,21 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bec3b26f0345e304ff0b4211c19311b3d5154633d6bd5118fe6774afd00f33f9"
 dependencies = [
- "get-size2",
+ "get-size2 0.11.1",
  "memchr",
- "ruff_text_size",
+ "ruff_text_size 0.0.23",
+ "serde",
+]
+
+[[package]]
+name = "ruff_source_file"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f93b2f4e0aa5dcc846ab72bcb287c72a8aa05b21bfc44a5817179004f75639db"
+dependencies = [
+ "get-size2 0.12.1",
+ "memchr",
+ "ruff_text_size 0.0.25",
  "serde",
 ]
 
@@ -2723,7 +3126,17 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5381758e8f1ac2dcc174062797e84b5c9dbcb6ec3f3d48bdca88ef4d8871f8b"
 dependencies = [
- "get-size2",
+ "get-size2 0.11.1",
+ "serde",
+]
+
+[[package]]
+name = "ruff_text_size"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "829a5780454fe2c30594fa28fa9533fc69776f892f991307099bd6600395c1f0"
+dependencies = [
+ "get-size2 0.12.1",
  "serde",
 ]
 
@@ -2734,7 +3147,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "647488d2d136ad180065bf5ded231f4154f1872ab6d231debd865dc60a7f27ec"
 dependencies = [
  "phf 0.14.0",
- "ruff_unicode_names2_generator",
+ "ruff_unicode_names2_generator 0.0.23",
+]
+
+[[package]]
+name = "ruff_unicode_names2"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb6c00c6b72c2cdd7fff3a402bcb2720376980b0d096c636f1fa5037ef21b46e"
+dependencies = [
+ "phf 0.14.0",
+ "ruff_unicode_names2_generator 0.0.25",
 ]
 
 [[package]]
@@ -2742,6 +3165,16 @@ name = "ruff_unicode_names2_generator"
 version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f00655d0c7171e23ec4d34bea6c2b601d170a37ed77162dbe15fc0f100feac8"
+dependencies = [
+ "phf_codegen 0.14.0",
+ "rand 0.10.4",
+]
+
+[[package]]
+name = "ruff_unicode_names2_generator"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "029d63f8e22dc6102438b01174bd94450e30fd348ac52b60735f4bef39aef19d"
 dependencies = [
  "phf_codegen 0.14.0",
  "rand 0.10.4",
@@ -2768,19 +3201,61 @@ dependencies = [
  "path-slash",
  "pep440_rs",
  "regex",
- "ruff_cache",
- "ruff_db",
- "ruff_formatter",
- "ruff_graph",
+ "ruff_cache 0.0.23",
+ "ruff_db 0.0.23",
+ "ruff_formatter 0.0.23",
+ "ruff_graph 0.0.23",
  "ruff_linter",
- "ruff_macros",
- "ruff_options_metadata",
- "ruff_python_ast",
- "ruff_python_formatter",
- "ruff_python_semantic",
- "ruff_python_stdlib",
- "ruff_ranged_value",
- "ruff_source_file",
+ "ruff_macros 0.0.23",
+ "ruff_options_metadata 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_formatter 0.0.23",
+ "ruff_python_semantic 0.0.23",
+ "ruff_python_stdlib 0.0.23",
+ "ruff_ranged_value 0.0.23",
+ "ruff_source_file 0.0.23",
+ "rustc-hash",
+ "serde",
+ "shellexpand",
+ "strum",
+ "toml 1.2.3+spec-1.1.0",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ruff_workspace"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03ee316415dd3583bf1dcd560a0951085e56fff7556b451ec913e68e20bbda67"
+dependencies = [
+ "anyhow",
+ "colored",
+ "etcetera",
+ "glob",
+ "globset",
+ "ignore",
+ "indexmap",
+ "is-macro",
+ "itertools 0.15.0",
+ "log",
+ "matchit",
+ "path-absolutize",
+ "path-slash",
+ "pep440_rs",
+ "regex",
+ "ruff_cache 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_formatter 0.0.25",
+ "ruff_graph 0.0.25",
+ "ruff_linter",
+ "ruff_macros 0.0.25",
+ "ruff_options_metadata 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_formatter 0.0.25",
+ "ruff_python_semantic 0.0.25",
+ "ruff_python_stdlib 0.0.25",
+ "ruff_ranged_value 0.0.25",
+ "ruff_source_file 0.0.25",
  "rustc-hash",
  "serde",
  "shellexpand",
@@ -2801,21 +3276,21 @@ dependencies = [
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2848,8 +3323,33 @@ dependencies = [
  "parking_lot",
  "portable-atomic",
  "rustc-hash",
- "salsa-macro-rules",
- "salsa-macros",
+ "salsa-macro-rules 0.28.6",
+ "salsa-macros 0.28.6",
+ "smallvec",
+ "thin-vec",
+ "tracing",
+]
+
+[[package]]
+name = "salsa"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9843d333573a320f84e919104645308e096fb1baa25338880e37074f9eace430"
+dependencies = [
+ "boxcar",
+ "compact_str",
+ "crossbeam-queue",
+ "crossbeam-utils",
+ "hashbrown 0.17.2",
+ "hashlink",
+ "indexmap",
+ "intrusive-collections",
+ "inventory",
+ "parking_lot",
+ "portable-atomic",
+ "rustc-hash",
+ "salsa-macro-rules 0.29.0",
+ "salsa-macros 0.29.0",
  "smallvec",
  "thin-vec",
  "tracing",
@@ -2862,10 +3362,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1bc5f7bf0901845dbf61e7f7ce586f74209a7621a7c30c453cecab9b92b15969"
 
 [[package]]
+name = "salsa-macro-rules"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c74e0dacdaa3b612aca7e9ea86d281fd8ac70c780199f7dc90833ccf85acc353"
+dependencies = [
+ "salsa-macros 0.29.0",
+]
+
+[[package]]
 name = "salsa-macros"
 version = "0.28.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d6dcd603d6a99b0aefabac0961957a9311ae7fb57db233ec631ef47526ada9b"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "salsa-macros"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9e2f7463b4cc9ad89004b8eccdc195960ed65a68605858a9f40ba0438311c62"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2920,9 +3440,9 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -2930,18 +3450,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3019,9 +3539,9 @@ checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "similar"
-version = "3.2.1"
+version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f8bec09ae8fae0f4f265a4559a9334be3929d8504e9b536df0a41302bd1733"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
 dependencies = [
  "bstr",
 ]
@@ -3043,52 +3563,52 @@ dependencies = [
  "globset",
  "ignore",
  "insta",
- "itertools 0.15.0",
- "jiff 1.1.0",
+ "itertools 0.16.0",
+ "jiff 1.1.1",
  "libc",
  "log",
  "memchr",
  "mimalloc",
- "notify 9.0.0",
+ "notify 9.0.1",
  "rayon",
  "rkyv",
  "ruff",
- "ruff_cache",
- "ruff_db",
- "ruff_diagnostics",
- "ruff_formatter",
- "ruff_graph",
+ "ruff_cache 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_diagnostics 0.0.25",
+ "ruff_formatter 0.0.25",
+ "ruff_graph 0.0.23",
  "ruff_linter",
- "ruff_macros",
- "ruff_options_metadata",
- "ruff_python_ast",
- "ruff_python_codegen",
- "ruff_python_formatter",
- "ruff_python_index",
- "ruff_python_parser",
- "ruff_python_semantic",
- "ruff_python_stdlib",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
- "ruff_workspace",
+ "ruff_macros 0.0.25",
+ "ruff_options_metadata 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_codegen 0.0.25",
+ "ruff_python_formatter 0.0.25",
+ "ruff_python_index 0.0.25",
+ "ruff_python_parser 0.0.25",
+ "ruff_python_semantic 0.0.25",
+ "ruff_python_stdlib 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "ruff_workspace 0.0.25",
  "rustc-hash",
  "rustix",
  "schemars",
  "serde",
  "serde_json",
- "similar 3.2.1",
+ "similar 3.3.0",
  "stacker",
  "supports-hyperlinks",
  "tempfile",
  "test-case",
  "tikv-jemallocator",
  "toml 1.2.3+spec-1.1.0",
- "ty_module_resolver",
- "ty_site_packages",
+ "ty_module_resolver 0.0.25",
+ "ty_site_packages 0.0.25",
  "unicode-normalization",
  "url",
- "walkdir 3.0.0",
+ "walkdir 3.1.1",
  "windows-sys 0.101.0",
 ]
 
@@ -3511,18 +4031,45 @@ dependencies = [
  "anyhow",
  "camino",
  "compact_str",
- "get-size2",
+ "get-size2 0.11.1",
  "itertools 0.15.0",
  "memchr",
  "ordermap",
  "regex",
  "regex-syntax",
- "ruff_db",
- "ruff_memory_usage",
- "ruff_python_ast",
- "ruff_python_stdlib",
+ "ruff_db 0.0.23",
+ "ruff_memory_usage 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_stdlib 0.0.23",
  "rustc-hash",
- "salsa",
+ "salsa 0.28.6",
+ "strum",
+ "strum_macros",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "ty_module_resolver"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5613b8cb06feac59e63f3f46e1acc4449b375e2289976dbef60d47f99437bf40"
+dependencies = [
+ "anyhow",
+ "camino",
+ "compact_str",
+ "get-size2 0.12.1",
+ "itertools 0.15.0",
+ "memchr",
+ "ordermap",
+ "regex",
+ "regex-syntax",
+ "ruff_db 0.0.25",
+ "ruff_memory_usage 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_stdlib 0.0.25",
+ "rustc-hash",
+ "salsa 0.29.0",
  "strum",
  "strum_macros",
  "thiserror 2.0.21",
@@ -3537,18 +4084,40 @@ checksum = "3f9971055d942f8bcb963a5381b58c47b73f59255e7f71f74e0f43e2b7585e55"
 dependencies = [
  "camino",
  "colored",
- "get-size2",
+ "get-size2 0.11.1",
  "indexmap",
- "ruff_annotate_snippets",
- "ruff_db",
- "ruff_python_ast",
- "ruff_python_trivia",
- "ruff_source_file",
- "ruff_text_size",
+ "ruff_annotate_snippets 0.0.23",
+ "ruff_db 0.0.23",
+ "ruff_python_ast 0.0.23",
+ "ruff_python_trivia 0.0.23",
+ "ruff_source_file 0.0.23",
+ "ruff_text_size 0.0.23",
  "strum",
  "strum_macros",
  "tracing",
- "ty_static",
+ "ty_static 0.0.23",
+]
+
+[[package]]
+name = "ty_site_packages"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "493f0897987ceaec939ce94ee41c7ac133357ce4aa4afadd0fefea9cd50fd5a7"
+dependencies = [
+ "camino",
+ "colored",
+ "get-size2 0.12.1",
+ "indexmap",
+ "ruff_annotate_snippets 0.0.25",
+ "ruff_db 0.0.25",
+ "ruff_python_ast 0.0.25",
+ "ruff_python_trivia 0.0.25",
+ "ruff_source_file 0.0.25",
+ "ruff_text_size 0.0.25",
+ "strum",
+ "strum_macros",
+ "tracing",
+ "ty_static 0.0.25",
 ]
 
 [[package]]
@@ -3557,7 +4126,16 @@ version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1a72a8791d53b26590ba067b74930926e20bdc50f8928c75dc13662d6b878b2"
 dependencies = [
- "ruff_macros",
+ "ruff_macros 0.0.23",
+]
+
+[[package]]
+name = "ty_static"
+version = "0.0.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c05270bb67934601dc2fa65ac40fcbb8e4ce5dbc1f8732680f20fbc9a381c554"
+dependencies = [
+ "ruff_macros 0.0.25",
 ]
 
 [[package]]
@@ -3694,9 +4272,9 @@ dependencies = [
 
 [[package]]
 name = "walkdir"
-version = "3.0.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05d7cdb816457d06cd03c1acc71e66b07779ebd36f79365ba39d11f67e2f4886"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
 dependencies = [
  "cc",
  "libc",
@@ -3954,7 +4532,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.32.0",
+ "nix",
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
