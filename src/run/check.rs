@@ -118,7 +118,7 @@ pub(crate) fn check_files(
 
 // Ruff's `io-error` for each path the run names that does not exist, or a warning each while that rule is off.
 fn missing_diagnostics(missing: Vec<(PathBuf, String)>, resolved: &Resolved) -> Diagnostics {
-    if !reports_io_errors(&resolved.ruff_settings.resolved.settings.linter) {
+    if !reports_io_errors(&resolved.ruff_settings.project.settings.linter) {
         warn_missing(&missing);
         return Diagnostics::default();
     }
@@ -156,7 +156,7 @@ fn lint_alone<T: Send>(
     let mut known: FxHashMap<PathBuf, FileFacts> = FxHashMap::default();
     reach_rounds(&[absolute], Vec::new(), resolved, |paths, settings| {
         let packages = ruff_resolver.package_roots(paths);
-        let roots = SearchRoots::new(&resolved.ruff_settings.resolved.settings, packages.values().flatten().copied());
+        let roots = SearchRoots::new(&resolved.ruff_settings.project.settings, packages.values().flatten().copied());
         let mut files = round_files(paths, settings, ruff_resolver, &packages, &roots, 1).into_iter();
         let alone = files.next().expect("the file is the first of each round");
         // A module of another nested project is indexed with that project's files, which the file's index does not
@@ -331,7 +331,7 @@ fn for_each_file<T: Send>(
     let mut carried = Carried { probing: !dependencies.is_empty(), ..Carried::default() };
     let passes = reach_rounds(&named, dependencies, resolved, |paths, settings| {
         let packages = resolver.package_roots(paths);
-        let roots = SearchRoots::new(&resolved.ruff_settings.resolved.settings, packages.values().flatten().copied());
+        let roots = SearchRoots::new(&resolved.ruff_settings.project.settings, packages.values().flatten().copied());
         // Each nested project is indexed and linted on its own, so the files are grouped by project, and kept in the
         // run's order within a group, where the linted ones come first.
         let mut indexed = round_files(paths, settings, &resolver, &packages, &roots, python.len());

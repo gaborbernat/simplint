@@ -650,7 +650,7 @@ def run() -> str:
 // the suppression in use.
 #[test_case("# noqa" ; "blanket_noqa")]
 #[test_case("# noqa: E302" ; "noqa_code")]
-#[test_case("# ruff: ignore[blank-lines-top-level]" ; "ignore_rule_name")]
+#[test_case("# ruff: ignore[missing-blank-lines-before-top-level-definition]" ; "ignore_rule_name")]
 fn fix_lets_ruff_drop_a_layout_suppression_the_fix_leaves_unused(suppression: &str) {
     let root = project(&[
         ("pyproject.toml", "[tool.ruff.lint]\npreview = true\nselect = [\"E302\", \"RUF100\"]\n"),

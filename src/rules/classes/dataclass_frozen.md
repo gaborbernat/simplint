@@ -135,7 +135,7 @@ in `.pyi` files do not qualify for this exemption.
           self.count += 1
   ```
 
-- **Ruff's [PLR0913](https://docs.astral.sh/ruff/rules/too-many-arguments/) is enabled.** Simplint counts the class's
+- **Ruff's [PLR0913](https://docs.astral.sh/ruff/rules/too-many-parameters/) is enabled.** Simplint counts the class's
   own constructor fields, including `InitVar`, and compares the count with Ruff's `max-args` (default 5). It excludes
   `ClassVar`, `KW_ONLY` and `field(init=False)`. Unlike Ruff's parameter count, it includes names that match Ruff's
   dummy-variable pattern, so it can exempt extra classes.

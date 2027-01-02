@@ -13,7 +13,7 @@ pub fn dataclass_frozen(checker: &Checker) {
         let from_ruff = &checker.settings.from_ruff;
         let plain_form_rejected = (from_ruff.ruff_runs(RuffRule::ClassAsDataStructure)
             && is_data_structure_shape(decorated.class))
-            || (from_ruff.ruff_runs(RuffRule::TooManyArguments) && analysis.parameters > from_ruff.max_args);
+            || (from_ruff.ruff_runs(RuffRule::TooManyParameters) && analysis.parameters > from_ruff.max_args);
         Some(Offer {
             unreported: checker.path.extension().is_none_or(|extension| extension != "pyi")
                 && analysis.mutated

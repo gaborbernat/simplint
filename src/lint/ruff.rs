@@ -82,7 +82,7 @@ impl<'a> RuffFile<'a> {
             // An unsorted import block's finding is about the whole block: one that gained imports is new work, which
             // Ruff can take up once `ruff format` splits a statement sharing its last line. An unused suppression
             // left after `ruff check --fix` is one only the missing line length leaves unused, so it is not tracked.
-            if (fixable && name != RuffRule::UnusedNOQA.name().as_str())
+            if (fixable && name != RuffRule::UnusedSuppressionComment.name().as_str())
                 || name == RuffRule::UnsortedImports.name().as_str()
             {
                 let lines = diagnostic.range().map_or("", |range| source.full_lines_str(range));
@@ -146,7 +146,7 @@ impl<'a> RuffFile<'a> {
     // Ruff offers some fixes, such as collapsing nested `if` statements, only when the first line of their result fits
     // the line length, so whether it offers them would depend on the layout `ruff format` replaces. Without a limit
     // they depend on the code alone, and the layout model judges the lines they make. E501 then never fires, so its
-    // code counts as external: unused-noqa (RUF100) would otherwise drop every `# noqa: E501`.
+    // code counts as external: unused-suppression-comment (RUF100) would otherwise drop every `# noqa: E501`.
     fn unbounded(&self) -> &LinterSettings {
         self.unbounded.get_or_init(|| {
             let mut settings = self.settings.clone();

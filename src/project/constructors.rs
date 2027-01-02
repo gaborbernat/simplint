@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ruff_cache::{CacheKey, CacheKeyHasher};
 use ruff_python_ast::helpers::map_subscript;
@@ -116,7 +117,7 @@ impl Constructors {
             .found
             .into_iter()
             .filter_map(|(name, found)| match found {
-                Use::Call(call) if CallKind::of(&call) != CallKind::Keyword => Some(name),
+                Use::Call(call, _) if CallKind::of(&call) != CallKind::Keyword => Some(name),
                 _ => None,
             })
             .chain(getattr_names(body))
@@ -126,7 +127,7 @@ impl Constructors {
         let mut grouped: BTreeMap<String, BTreeSet<NameUse>> = BTreeMap::new();
         for ((module, name, written), found) in uses.found {
             let (kind, discarded, entry, span, call_comments) = match found {
-                Use::Call(call) => {
+                Use::Call(call, _) => {
                     let call: &ast::ExprCall = &call;
                     let (discarded, entry) = contexts.classify(call);
                     let (kind, call_comments) = match CallKind::of(call) {
@@ -254,14 +255,16 @@ pub(crate) struct Uses<'a, K, F> {
 }
 
 pub(crate) enum Use<'a> {
-    Call(Cow<'a, ast::ExprCall>),
+    Call(Cow<'a, ast::ExprCall>, Option<Arc<Tokens>>),
     Opaque,
 }
 
 impl Use<'_> {
-    fn into_owned<'b>(self) -> Use<'b> {
+    fn into_owned<'b>(self, tokens: &Arc<Tokens>) -> Use<'b> {
         match self {
-            Self::Call(call) => Use::Call(Cow::Owned(call.into_owned())),
+            Self::Call(call, inner) => {
+                Use::Call(Cow::Owned(call.into_owned()), Some(inner.unwrap_or_else(|| Arc::clone(tokens))))
+            }
             Self::Opaque => Use::Opaque,
         }
     }
@@ -288,8 +291,10 @@ impl<'a, K, F: Fn(&Expr) -> Option<K>> Uses<'a, K, F> {
         };
         let matches: &dyn Fn(&Expr) -> Option<K> = &self.matches;
         let mut inner = Uses { matches, annotated: true, source: self.source, found: Vec::new() };
-        inner.visit_expr(parsed.expr());
-        self.found.extend(inner.found.into_iter().map(|(key, found)| (key, found.into_owned())));
+        let (syntax, tokens) = parsed.into_parts();
+        inner.visit_expr(&syntax.syntax().body);
+        let tokens = Arc::new(tokens);
+        self.found.extend(inner.found.into_iter().map(|(key, found)| (key, found.into_owned(&tokens))));
     }
 
     fn skip_or_visit(&mut self, expr: &'a Expr) {
@@ -340,7 +345,7 @@ impl<'a, K, F: Fn(&Expr) -> Option<K>> Visitor<'a> for Uses<'a, K, F> {
         }
         match expr {
             Expr::Call(call) if let Some(key) = (self.matches)(&call.func) => {
-                self.found.push((key, Use::Call(Cow::Borrowed(call))));
+                self.found.push((key, Use::Call(Cow::Borrowed(call), None)));
                 self.visit_arguments(&call.arguments);
             }
             // Annotated metadata can pass a class to code that calls it positionally.

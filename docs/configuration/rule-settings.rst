@@ -280,8 +280,8 @@ Write descriptions for missing fields yourself. Some rules can correct existing 
 
 .. note::
 
-    `Ruff <https://docs.astral.sh/ruff/>`__'s `docstring-missing-returns
-    <https://docs.astral.sh/ruff/rules/docstring-missing-returns/>`__, `docstring-missing-yields
-    <https://docs.astral.sh/ruff/rules/docstring-missing-yields/>`__ and `docstring-missing-exception
-    <https://docs.astral.sh/ruff/rules/docstring-missing-exception/>`__ read Google and numpydoc sections only, so they
+    `Ruff <https://docs.astral.sh/ruff/>`__'s `missing-docstring-returns-section
+    <https://docs.astral.sh/ruff/rules/missing-docstring-returns-section/>`__, `missing-docstring-yields-section
+    <https://docs.astral.sh/ruff/rules/missing-docstring-yields-section/>`__ and `undocumented-raised-exception
+    <https://docs.astral.sh/ruff/rules/undocumented-raised-exception/>`__ read Google and numpydoc sections only, so they
     report the ``:returns:``, ``:yields:`` and ``:raises:`` fields as missing; see :ref:`resolve-ruff-conflicts`.

@@ -29,7 +29,7 @@ pub(super) fn watch(
         files
             .iter()
             .map(PathBuf::as_path)
-            .chain(resolved.ruff_settings.resolved.config_path())
+            .chain(resolved.ruff_settings.project.config_path())
             .chain(resolved.settings_resolver.root.path.as_deref()),
     )?;
     let Err(error) = rounds(&receiver, |change| {
