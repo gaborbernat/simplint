@@ -52,11 +52,6 @@ The pairs are:
       - :doc:`future-annotations </rules/SMP301>` removes ``from __future__ import annotations`` on Python 3.14 and
         newer, which `missing-required-import <https://docs.astral.sh/ruff/rules/missing-required-import/>`__ adds back
         when ``lint.isort.required-imports`` lists it. Drop it from the list once the project targets Python 3.14.
-    * - :doc:`up-utf8-encoding-default </rules/SMP521>`
-      - `unspecified-encoding <https://docs.astral.sh/ruff/rules/unspecified-encoding/>`__
-      - :doc:`up-utf8-encoding-default </rules/SMP521>` removes ``encoding="utf-8"`` on Python 3.15 and newer, which
-        `unspecified-encoding <https://docs.astral.sh/ruff/rules/unspecified-encoding/>`__ adds back. Ignore one of the
-        two.
     * - :doc:`absolute-sibling-import </rules/SMP302>`
       - `relative-imports <https://docs.astral.sh/ruff/rules/relative-imports/>`__
       - :doc:`absolute-sibling-import </rules/SMP302>` makes imports from the file's own package relative, which

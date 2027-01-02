@@ -34,10 +34,7 @@ report a case.
     "typing.Any".msg = "use the precise type"
     "typing.cast".msg = "narrow with isinstance or TypeIs instead"
 
-For projects targeting Python 3.15 or later, ignore Ruff's ``PLW1514`` or simplint's ``SMP521`` to resolve their
-:ref:`encoding conflict <resolve-ruff-conflicts>`.
-
-With ``docstring-style = "rst"`` in ``[tool.simplint]``, also ignore the Ruff rules that read the ``:returns:``,
+With ``docstring-style = "rst"`` in ``[tool.simplint]``, ignore the Ruff rules that read the ``:returns:``,
 ``:yields:`` and ``:raises:`` fields as missing sections:
 `docstring-missing-returns <https://docs.astral.sh/ruff/rules/docstring-missing-returns/>`__ (``DOC201``),
 `docstring-missing-yields <https://docs.astral.sh/ruff/rules/docstring-missing-yields/>`__ (``DOC402``) and

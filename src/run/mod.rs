@@ -29,7 +29,7 @@ use ruff_linter::source_kind::SourceKindDiff;
 use ruff_linter::{IOError, Violation, warn_user};
 use ruff_source_file::SourceFileBuilder;
 use ruff_text_size::{TextRange, TextSize};
-use ruff_workspace::resolver::RootSettings;
+use ruff_workspace::resolver::RootProject;
 use rustc_hash::FxHashMap;
 
 use crate::fix::{Fixer, FixerResult, Withdrawn, add_fixes};
@@ -48,7 +48,7 @@ pub(crate) use overlay::Overlay;
 pub(crate) struct Resolved {
     pub(crate) config_arguments: ConfigArguments,
     pub(crate) settings_resolver: SettingsResolver,
-    pub(crate) ruff_settings: RootSettings,
+    pub(crate) ruff_settings: RootProject,
     pub(crate) cache_dir: Option<PathBuf>,
     // Read once, as the run starts, so paths shown relative to it stay the same through the run.
     pub(crate) cwd: PathBuf,
@@ -58,8 +58,8 @@ pub(crate) struct Resolved {
 impl Resolved {
     // Ruff's `output-prefer-rule-codes`: in preview, messages name rules unless it is set.
     fn names_rules(&self) -> bool {
-        self.ruff_settings.resolved.settings.linter.preview.is_enabled()
-            && !self.ruff_settings.resolved.settings.output_prefer_rule_codes
+        self.ruff_settings.project.settings.linter.preview.is_enabled()
+            && !self.ruff_settings.project.settings.output_prefer_rule_codes
     }
 }
 
@@ -68,13 +68,13 @@ impl Resolved {
 // link committed in place of the default, so it must stay inside the project root: the directory of the configuration
 // file, or the working directory without one. A `cache-dir` that leaves the root falls back to Ruff's default there,
 // and a default that leaves it too turns the cache off.
-pub(crate) fn choose_cache_dir(named: bool, config: &RootSettings, cwd: &Path) -> Option<PathBuf> {
-    let configured = &config.resolved.settings.cache_dir;
+pub(crate) fn choose_cache_dir(named: bool, config: &RootProject, cwd: &Path) -> Option<PathBuf> {
+    let configured = &config.project.settings.cache_dir;
     if named {
         return Some(configured.clone());
     }
     let root = config
-        .resolved
+        .project
         .config_path()
         .map_or(cwd, |path| path.parent().expect("a configuration file lies in a directory"));
     let chosen = if within(configured, root) { configured.clone() } else { ruff_cache::cache_dir(root) };

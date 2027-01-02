@@ -4,12 +4,11 @@ use std::path::{Path, PathBuf};
 
 use ruff_db::diagnostic::{Annotation, Diagnostic, DiagnosticId, LintName, SecondaryCode, Severity, Span};
 use ruff_diagnostics::{Edit, Fix};
-use ruff_python_ast::parenthesize::parenthesized_range;
-use ruff_python_ast::token::{Token, TokenKind};
-use ruff_python_ast::{self as ast, AnyNodeRef, Expr, ModModule, PythonVersion, Stmt};
+use ruff_python_ast::token::{Token, TokenAt, TokenKind, parenthesized_range};
+use ruff_python_ast::{self as ast, AnyNodeRef, Expr, ModModule, PythonVersion, Stmt, StringFlags};
 use ruff_python_codegen::Stylist;
 use ruff_python_index::Indexer;
-use ruff_python_parser::Parsed;
+use ruff_python_parser::{Parsed, parse_expression_range};
 use ruff_python_trivia::{CommentRanges, has_leading_content, has_trailing_content, leading_indentation};
 use ruff_source_file::{LineRanges, OneIndexed, SourceFile, SourceFileBuilder};
 use ruff_text_size::{Ranged, TextLen, TextRange, TextSize};
@@ -280,7 +279,18 @@ impl<'a> Checker<'a> {
     }
 
     pub fn parenthesized_range(&self, expr: &Expr, parent: AnyNodeRef) -> TextRange {
-        parenthesized_range(expr.into(), parent, self.comment_ranges(), self.source).unwrap_or_else(|| expr.range())
+        let tokens = self.parsed.tokens();
+        let range = match tokens.at_offset(expr.start()) {
+            // An expression of a string annotation lies inside the string's token, so the parentheses around it are
+            // among the tokens of the string's content.
+            TokenAt::Single(token) if token.start() < expr.start() => token
+                .string_flags()
+                .map(|flags| TextRange::new(token.start() + flags.opener_len(), token.end() - flags.closer_len()))
+                .and_then(|content| parse_expression_range(self.source, content).ok())
+                .and_then(|parsed| parenthesized_range(expr.into(), parent, parsed.tokens())),
+            _ => parenthesized_range(expr.into(), parent, tokens),
+        };
+        range.unwrap_or_else(|| expr.range())
     }
 
     // The kind of the first token after `offset` that is neither a comment nor a line break inside brackets.

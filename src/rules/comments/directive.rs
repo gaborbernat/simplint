@@ -1,5 +1,5 @@
 use ruff_linter::registry::Rule as RuffRule;
-use ruff_python_trivia::{indentation_at_offset, is_pragma_comment};
+use ruff_python_trivia::{PragmaComment, indentation_at_offset};
 use ruff_text_size::TextRange;
 
 use crate::lint::noqa::{after_tool, noqa_codes};
@@ -9,7 +9,7 @@ pub(crate) fn is_tool_directive(comment: &str) -> bool {
     // Tools read these comment prefixes as directives, such as `# fmt: off`, beyond the pragmas Ruff knows.
     const TOOL_PREFIXES: [&str; 3] = ["fmt:", "mypy:", "simplint:"];
     let text = comment.trim_start_matches('#').trim_start();
-    is_pragma_comment(comment)
+    PragmaComment::from_comment(comment).is_some()
         || !Comment::parse(comment).directives.is_empty()
         || TOOL_PREFIXES.iter().any(|prefix| text.starts_with(prefix))
 }

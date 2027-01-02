@@ -409,19 +409,18 @@ fn captures<'p, 'a>(pattern: &'p ast::Pattern, subject: &Value<Held<'a>>, found:
                 }
             }
         }
-        ast::Pattern::MatchMapping(ast::PatternMatchMapping { patterns, rest, .. }) => {
-            for pattern in patterns {
+        ast::Pattern::MatchMapping(mapping) => {
+            for (_, pattern) in mapping.key_pattern_pairs() {
                 captures(pattern, &subject.indexed(), found);
             }
-            if let Some(rest) = rest {
+            if let Some(rest) = mapping.rest() {
                 found.push((rest.as_str(), Value::Mapping(vec![subject.elements()], vec![subject.indexed()])));
             }
         }
         ast::Pattern::MatchClass(ast::PatternMatchClass { arguments, .. }) => {
             let attributes = subject.derived();
-            let keywords = arguments.keywords.iter().map(|keyword| &keyword.pattern);
-            for pattern in arguments.patterns.iter().chain(keywords) {
-                captures(pattern, &attributes, found);
+            for item in &arguments.items {
+                captures(item.pattern(), &attributes, found);
             }
         }
         _ => {}

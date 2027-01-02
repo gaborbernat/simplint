@@ -43,12 +43,6 @@ def write_log(path, text):
     Path(path).write_text(text)
 ```
 
-## Conflicts with Ruff
-
-Ruff's preview rule [PLW1514](https://docs.astral.sh/ruff/rules/unspecified-encoding/) requests an explicit encoding.
-Its fix adds the keyword this rule removes. When both rules apply to a file targeting Python 3.15 or later, simplint
-stops before linting. Ignore either rule for that file.
-
 ## Configuration
 
 - [`target-version`](https://docs.astral.sh/ruff/settings/#target-version) and

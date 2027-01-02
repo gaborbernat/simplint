@@ -12,7 +12,7 @@ use ruff_linter::settings::LinterSettings;
 use ruff_linter::settings::flags;
 use ruff_linter::settings::rule_table::RuleTable;
 use ruff_linter::source_kind::SourceKind;
-use ruff_python_ast::{PySourceType, PythonVersion};
+use ruff_python_ast::PySourceType;
 use ruff_python_semantic::NameImport;
 
 use crate::lint::registry::Rule;
@@ -205,7 +205,7 @@ impl Names {
     }
 }
 
-const CLASHES: [Clash; 7] = [
+const CLASHES: [Clash; 6] = [
     Clash {
         simplint: Rule::FunctionDocstring,
         ruff: &[
@@ -289,20 +289,6 @@ const CLASHES: [Clash; 7] = [
         },
     },
     Clash {
-        simplint: Rule::Utf8EncodingDefault,
-        ruff: &[RuffRule::UnspecifiedEncoding],
-        probe: "open(\"file\")\n",
-        acts_on: |settings, _| settings.from_ruff.target_version >= PythonVersion::PY315,
-        undoes_fixes: true,
-        why: |names| {
-            format!(
-                "{} removes `encoding=\"utf-8\"` on Python 3.15+, where UTF-8 is the default; {} adds it back",
-                names.simplint_selector, names.ruff_selectors,
-            )
-        },
-        fix: ignore_in_ruff_or_simplint,
-    },
-    Clash {
         simplint: Rule::AbsoluteSiblingImport,
         ruff: &[RuffRule::RelativeImports],
         probe: "from . import sibling\n",
@@ -324,7 +310,7 @@ const CLASHES: [Clash; 7] = [
     },
     Clash {
         simplint: Rule::RstReturns,
-        ruff: &[RuffRule::DocstringMissingReturns, RuffRule::DocstringMissingYields],
+        ruff: &[RuffRule::MissingDocstringReturnsSection, RuffRule::MissingDocstringYieldsSection],
         probe: "def function(value):\n    \
                 \"\"\"Return the value.\n\n    :returns: The value.\n    \"\"\"\n    return value\n\n\n\
                 def generator():\n    \"\"\"Count.\n\n    :yields: The numbers.\n    \"\"\"\n    yield 1\n",
@@ -343,7 +329,7 @@ const CLASHES: [Clash; 7] = [
     },
     Clash {
         simplint: Rule::RstMissingRaises,
-        ruff: &[RuffRule::DocstringMissingException],
+        ruff: &[RuffRule::UndocumentedRaisedException],
         probe: "def function(value):\n    \"\"\"Check the value.\n\n    :raises ValueError: When it is empty.\n    \
                 \"\"\"\n    if not value:\n        raise ValueError\n",
         acts_on: |settings, _| settings.project.docstring_style == Some(DocstringStyle::Rst),

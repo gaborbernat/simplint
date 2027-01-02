@@ -82,7 +82,7 @@ impl<'a> RuffFile<'a> {
             // An unsorted import block's finding is about the whole block: one that gained imports is new work, which
             // Ruff can take up once `ruff format` splits a statement sharing its last line. An unused suppression
             // left after `ruff check --fix` is one only the missing line length leaves unused, so it is not tracked.
-            if (fixable && name != RuffRule::UnusedNOQA.name().as_str())
+            if (fixable && name != RuffRule::UnusedSuppressionComment.name().as_str())
                 || name == RuffRule::UnsortedImports.name().as_str()
             {
                 let lines = diagnostic.range().map_or("", |range| source.full_lines_str(range));

@@ -379,7 +379,7 @@ impl<'a, K, F: Fn(&Expr) -> Option<K>> Visitor<'a> for Uses<'a, K, F> {
         if let Pattern::MatchClass(ast::PatternMatchClass { cls, arguments, .. }) = pattern
             && let Some(key) = (self.matches)(cls)
         {
-            if !arguments.patterns.is_empty() {
+            if arguments.iter_positionals().next().is_some() {
                 self.found.push((key, Use::Opaque));
             }
             return self.visit_pattern_arguments(arguments);

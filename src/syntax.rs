@@ -134,8 +134,8 @@ pub fn from_imports<'a>(body: &'a [Stmt], module: &'a str) -> impl Iterator<Item
 pub fn pattern_capture(pattern: &ast::Pattern) -> Option<&ast::Identifier> {
     match pattern {
         ast::Pattern::MatchAs(ast::PatternMatchAs { name, .. })
-        | ast::Pattern::MatchStar(ast::PatternMatchStar { name, .. })
-        | ast::Pattern::MatchMapping(ast::PatternMatchMapping { rest: name, .. }) => name.as_ref(),
+        | ast::Pattern::MatchStar(ast::PatternMatchStar { name, .. }) => name.as_ref(),
+        ast::Pattern::MatchMapping(mapping) => mapping.rest(),
         _ => None,
     }
 }

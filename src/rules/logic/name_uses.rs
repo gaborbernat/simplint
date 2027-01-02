@@ -6,7 +6,7 @@ use ruff_text_size::{Ranged, TextRange, TextSize};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::rules::logic::inline::Names;
-use crate::syntax::{Nesting, top_level};
+use crate::syntax::{Nesting, pattern_capture, top_level};
 
 // The local-variable rules share per-scope scans. Compute each scan on the first request for that scope.
 pub(crate) struct LocalScopes<'a> {
@@ -194,12 +194,7 @@ impl<'a> Visitor<'a> for AllNames<'a> {
     }
 
     fn visit_pattern(&mut self, pattern: &'a Pattern) {
-        match pattern {
-            Pattern::MatchAs(ast::PatternMatchAs { name: Some(name), .. })
-            | Pattern::MatchStar(ast::PatternMatchStar { name: Some(name), .. })
-            | Pattern::MatchMapping(ast::PatternMatchMapping { rest: Some(name), .. }) => self.0.push(name.as_str()),
-            _ => {}
-        }
+        self.0.extend(pattern_capture(pattern).map(ast::Identifier::as_str));
         walk_pattern(self, pattern);
     }
 
