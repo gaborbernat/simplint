@@ -573,7 +573,8 @@ fn installed_file<'db>(db: &'db ModuleDb, environment: ResolverEnvironment<'db>,
     let (Some(search_path), Some(file)) = (module.search_path(db), module.file(db)) else {
         return None;
     };
-    if !(search_path.is_site_packages() || search_path.is_editable()) {
+    // This environment has no extra paths, so only site-packages and editable installs remain.
+    if search_path.is_first_party() || search_path.is_standard_library() {
         return None;
     }
     Some(normalized(file.path(db).as_system_path().expect("an installed module is on disk").as_std_path()))
